@@ -693,19 +693,19 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
                 if (geo.anchored) {
                     final Part anchor = anchorFor(bone.name);
                     if (anchor != null) {
-                        followPart(part(model, anchor));
+                        followPart(part(model, anchor), anchor);
                     }
                     return;
                 }
                 if (rootPart != null) {
                     if (bone.isRoot()) {
-                        followPart(part(model, rootPart));
+                        followPart(part(model, rootPart), rootPart);
                     }
                     return;
                 }
                 final Part part = partFor(bone.name);
                 if (part != null) {
-                    followPart(part(model, part));
+                    followPart(part(model, part), part);
                 }
             }
 
@@ -783,10 +783,15 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
      * Applies a vanilla limb's rotation about its pivot, converted from the player model's space
      * (Y and X flipped) into GeckoLib's: X and Y rotations change sign, Z doesn't. Units are pixels.
      */
-    private static void followPart(ModelRenderer limb) {
+    private static void followPart(ModelRenderer limb, Part part) {
         final float px = -limb.rotationPointX;
         final float py = MODEL_ORIGIN * 16 - limb.rotationPointY;
         final float pz = limb.rotationPointZ;
+        // The cosmetic's bones sit where the limb's pivot is when standing. Sneaking (and some
+        // animation mods) move the pivot itself, e.g. the legs back and up and the head down,
+        // so carry the bones along: rotate about the pivot where it is now, starting from where
+        // it was.
+        final float[] rest = restPivot(limb, part);
         GlStateManager.translate(px, py, pz);
         if (limb.rotateAngleZ != 0) {
             GlStateManager.rotate((float) Math.toDegrees(limb.rotateAngleZ), 0, 0, 1);
@@ -797,7 +802,41 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
         if (limb.rotateAngleX != 0) {
             GlStateManager.rotate((float) -Math.toDegrees(limb.rotateAngleX), 1, 0, 0);
         }
-        GlStateManager.translate(-px, -py, -pz);
+        GlStateManager.translate(-rest[0], -rest[1], -rest[2]);
+    }
+
+    /**
+     * Where {@code limb}'s pivot is in the standing pose, in GeckoLib space. The arms never move
+     * their pivot (and slim arms sit half a pixel lower), so they keep their own.
+     */
+    private static float[] restPivot(ModelRenderer limb, Part part) {
+        final float x;
+        final float y;
+        final float z;
+        switch (part) {
+            case HEAD:
+            case BODY:
+                x = 0;
+                y = 0;
+                z = 0;
+                break;
+            case RIGHT_LEG:
+                x = -1.9F;
+                y = 12;
+                z = 0.1F;
+                break;
+            case LEFT_LEG:
+                x = 1.9F;
+                y = 12;
+                z = 0.1F;
+                break;
+            default:
+                x = limb.rotationPointX;
+                y = limb.rotationPointY;
+                z = limb.rotationPointZ;
+                break;
+        }
+        return new float[]{-x, MODEL_ORIGIN * 16 - y, z};
     }
 
     private static ModelRenderer part(ModelPlayer model, Part part) {
