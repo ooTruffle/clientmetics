@@ -46,6 +46,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -829,6 +830,10 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     "Drag to turn", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                     color = theme.textColorSecondary, fontSize = 11.sp,
                 )
+                val height = heightAdjust(view)
+                if (height != null) {
+                    HeightSlider(height, !view.busy, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp))
+                }
             }
             Column(
                 Modifier.fillMaxWidth().background(theme.modCardBackground, shape).border(1.dp, theme.borderColor, shape)
@@ -870,6 +875,100 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     Label(view.status, 12.sp, color, maxLines = 3)
                 }
             }
+        }
+    }
+
+    /** The open cosmetic's height setting, for the slider by the preview. */
+    private class HeightAdjust(val min: Float, val max: Float, val step: Float, val value: Float, val decimals: Int, val set: (Float) -> Unit)
+
+    /**
+     * The height setting of the cosmetic whose settings are open, or null if it has none: Essential's
+     * own position adjustment (pixels, for the items its files let move), or Lunar's hat height offset
+     * (for hats whose model has a range). Both are saved to that client, so its users see them too.
+     */
+    private fun heightAdjust(view: View): HeightAdjust? {
+        val key = selected ?: return null
+        val item = view.equipped.firstOrNull { it.key == key } ?: return null
+        val essentialId = item.essentialId
+        if (essentialId != null) {
+            val range = EssentialOptions.of(essentialId)?.heightRange ?: return null
+            val now = EssentialCosmeticManager.outfit(EssentialCosmeticManager.selfId())?.positionAdjustment(essentialId)?.get(1) ?: 0f
+            return HeightAdjust(range[0], range[1], EssentialOptions.HEIGHT_STEP, now, 1) { EssentialAccount.setHeight(essentialId, it) }
+        }
+        if (item.lunarId >= 0) {
+            val cosmetic = CosmeticOptions.equipped(view.lunarState, item.lunarId) ?: return null
+            val height = CosmeticOptions.height(Catalog.get()?.entry(item.lunarId)) ?: return null
+            return HeightAdjust(height.min, height.max, height.step, cosmetic.hatHeightOffset, 2) { height.set(cosmetic, it) }
+        }
+        return null
+    }
+
+    /**
+     * A vertical slider by the preview, as in Essential's wardrobe: drag or click to move the open
+     * cosmetic up or down (top is highest). It snaps to the setting's step and is saved when the drag
+     * ends, so a drag sends one change, not one per step; the button under it puts it back to 0.
+     */
+    @Composable
+    private fun HeightSlider(adjust: HeightAdjust, enabled: Boolean, modifier: Modifier) {
+        val theme = LocalTheme.current
+        val current by rememberUpdatedState(adjust)
+        val on by rememberUpdatedState(enabled)
+        var dragging by remember { mutableStateOf<Float?>(null) }
+        var trackHeight by remember { mutableStateOf(1f) }
+        fun valueAt(y: Float): Float {
+            val a = current
+            val fraction = 1f - (y / trackHeight).coerceIn(0f, 1f)
+            val snapped = Math.round((a.min + fraction * (a.max - a.min)) / a.step) * a.step
+            return Math.round(snapped.coerceIn(a.min, a.max) * 100f) / 100f
+        }
+        fun commit(value: Float) {
+            if (on && value != current.value) current.set(value)
+        }
+        val shown = dragging ?: adjust.value
+        val fraction = if (adjust.max > adjust.min) ((shown - adjust.min) / (adjust.max - adjust.min)).coerceIn(0f, 1f) else 0.5f
+        Column(
+            modifier.background(theme.componentBackground.copy(alpha = 0.85f), theme.buttonShape)
+                .border(1.dp, theme.borderColor, theme.buttonShape)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon("plus", theme.textColorSecondary, Modifier.size(10.dp))
+            Box(
+                Modifier.width(22.dp).height(150.dp)
+                    .onGloballyPositioned { trackHeight = it.size.height.toFloat().coerceAtLeast(1f) }
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .pointerInput(Unit) { detectTapGestures { commit(valueAt(it.y)) } }
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { dragging = valueAt(it.y) },
+                            onDragEnd = {
+                                dragging?.let { commit(it) }
+                                dragging = null
+                            },
+                            onDragCancel = { dragging = null },
+                        ) { change, _ ->
+                            dragging = valueAt(change.position.y)
+                            change.consume() // So the preview doesn't turn as well.
+                        }
+                    },
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    Modifier.width(4.dp).fillMaxHeight().clip(theme.buttonShape)
+                        .background(theme.pageBackground).border(1.dp, theme.borderColor, theme.buttonShape),
+                )
+                Box(
+                    Modifier.size(14.dp)
+                        .graphicsLayer { translationY = (1f - fraction) * (trackHeight - 14.dp.toPx()) }
+                        .clip(theme.checkBoxShape)
+                        .background(if (enabled) AccentBrush else SolidColor(theme.textColorSecondary))
+                        .border(1.dp, theme.borderColor, theme.checkBoxShape),
+                )
+            }
+            Icon("minus", theme.textColorSecondary, Modifier.size(10.dp))
+            Label(String.format(java.util.Locale.ROOT, "%+.${adjust.decimals}f", shown), 11.sp, theme.textColor)
+            IconButton("refresh", 18.dp, enabled = enabled && adjust.value != 0f) { commit(0f) }
         }
     }
 
@@ -954,8 +1053,9 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
 
     /**
      * An equipped Essential cosmetic's own settings, saved to the Essential outfit so Essential
-     * users see them too: which side a one-sided cosmetic is worn on, and its colour variant.
-     * False if it has neither (or they're still loading).
+     * users see them too: which side a one-sided cosmetic is worn on, its colour variant, and how
+     * high it sits (for the face items Essential lets you move). False if it has none of these (or
+     * they're still loading).
      */
     @Composable
     private fun EssentialSettings(id: String, busy: Boolean): Boolean {
@@ -1001,6 +1101,9 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 }
             }
         }
+        if (options.heightRange != null) {
+            Label("Height: use the slider by the preview", 12.sp, theme.textColorSecondary, maxLines = 2)
+        }
         return true
     }
 
@@ -1034,14 +1137,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             }
         }
         if (height != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("Height", 13.sp, theme.textColorSecondary)
-                IconButton("minus", 22.dp, enabled = !busy) { height.nudge(cosmetic, -1) }
-                Label(String.format(java.util.Locale.ROOT, "%+.2f", cosmetic.hatHeightOffset), 13.sp, theme.textColor)
-                IconButton("plus", 22.dp, enabled = !busy) { height.nudge(cosmetic, 1) }
-                Spacer(Modifier.weight(1f))
-                IconButton("refresh", 22.dp, enabled = !busy) { height.reset(cosmetic) }
-            }
+            Label("Height: use the slider by the preview", 12.sp, theme.textColorSecondary, maxLines = 2)
         }
         return true
     }

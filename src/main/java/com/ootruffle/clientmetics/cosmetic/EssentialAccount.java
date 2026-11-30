@@ -239,6 +239,18 @@ public final class EssentialAccount {
         changeSetting(cosmeticId, "VARIANT", data, "Variant");
     }
 
+    /**
+     * Moves a cosmetic up or down by {@code y} pixels (0 puts it back), with Essential's own
+     * {@code PLAYER_POSITION_ADJUSTMENT} setting, so Essential users see it too.
+     */
+    public static void setHeight(String cosmeticId, float y) {
+        final com.google.gson.JsonObject data = new com.google.gson.JsonObject();
+        data.addProperty("x", 0f);
+        data.addProperty("y", y);
+        data.addProperty("z", 0f);
+        changeSetting(cosmeticId, "PLAYER_POSITION_ADJUSTMENT", data, "Height");
+    }
+
     /** Saves one setting of an equipped cosmetic to the selected outfit, as Essential's wardrobe does. */
     private static void changeSetting(String cosmeticId, String type, com.google.gson.JsonObject data, String label) {
         final State current = state;
