@@ -6,7 +6,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.Dp
+import org.polyfrost.compose.effect.polyGlassSplit
+import org.polyfrost.oneconfig.api.ui.v1.components.liquidGlass
 import com.ootruffle.clientmetics.Clientmetics
 import com.ootruffle.clientmetics.compat.OneConfigCompat
 import org.polyfrost.oneconfig.api.ui.v1.ExperimentalOneConfigUiApi
@@ -50,6 +56,37 @@ internal object OneConfigThemeBridge {
             SideEffect { setAccent(pair) }
             CompositionLocalProvider(LocalTheme provides theme, LocalAppearance provides appearance, content = content)
         }
+    }
+
+    /**
+     * OneConfig's PolyGlass window: the glass rim and highlight, then the game behind it frosted and
+     * tinted, the sidebar and page each at their opacity setting (as OneConfig's own shell does it).
+     */
+    @Composable
+    fun Modifier.windowGlass(shape: Shape, splitX: Dp, sidebarOpacity: Float, pageOpacity: Float): Modifier =
+        liquidGlass(shape, frosted = false).polyGlassSplit(
+            shape, splitX,
+            (sidebarOpacity / DEFAULT_SIDEBAR_OPACITY).coerceIn(0f, 1f),
+            (pageOpacity / DEFAULT_PAGE_OPACITY).coerceIn(0f, 1f),
+            tint = ::glassTint,
+            opaque = { OneConfigPrefs.bool("reduceTransparency", false) },
+        )
+
+    /** The glass rim and highlight OneConfig gives its cards with a glass theme. */
+    @Composable
+    fun Modifier.cardGlass(shape: Shape): Modifier = liquidGlass(shape, frosted = false)
+
+    // OneConfig's glass tint (its accent, or the biome colour), which isn't in its public API.
+    private val tintFill: Pair<Any, java.lang.reflect.Method>? by lazy {
+        runCatching {
+            val cls = Class.forName("org.polyfrost.oneconfig.internal.ui.themes.GlassTintColor")
+            cls.getField("INSTANCE").get(null) to cls.getMethod("getFill-0d7_KjU")
+        }.getOrNull()
+    }
+
+    private fun glassTint(): Color {
+        val (owner, getter) = tintFill ?: return Color.Transparent
+        return runCatching { Color((getter.invoke(owner) as Long).toULong()) }.getOrDefault(Color.Transparent)
     }
 
     private fun convert(t: OneConfigUITheme) = WardrobeTheme(

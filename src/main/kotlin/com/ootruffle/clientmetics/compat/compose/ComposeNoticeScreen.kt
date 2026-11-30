@@ -178,6 +178,7 @@ class ComposeNoticeScreen(
             Modifier.width(DialogWidth).heightIn(max = DialogMaxHeight)
                 .then(if (theme.shadowEnabled) Modifier.windowShadow(shape, theme.shadowColor, 50.dp, 4.dp, DpOffset(0.dp, 13.dp), .42f) else Modifier)
                 .clip(shape)
+                .windowGlass(theme, appearance, 0.dp)
                 .border(1.dp, theme.borderColor, shape)
                 .drawBehind {
                     // OneConfig's accent glow, from the top corner.
