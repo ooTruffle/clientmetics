@@ -163,8 +163,8 @@ class ComposeNoticeScreen(
     private fun Dialog() {
         val theme = LocalTheme.current
         val appearance = LocalAppearance.current
-        val glowAlpha = (appearance.glowOpacity / 100f).coerceIn(0f, 1f)
-        val pageColor = theme.pageBackground.withOpacityPercent(appearance.pageOpacity)
+        val glowAlpha = theme.glowAlpha(appearance)
+        val pageColor = theme.surfaceOpacity(theme.pageBackground, appearance.pageOpacity, DEFAULT_PAGE_OPACITY)
         val shape = theme.backgroundShape
         val secondsLeft by produceState(secondsLeft()) {
             while (value > 0) {

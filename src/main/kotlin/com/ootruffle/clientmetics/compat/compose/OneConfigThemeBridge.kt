@@ -2,39 +2,53 @@
 
 package com.ootruffle.clientmetics.compat.compose
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.SolidColor
 import com.ootruffle.clientmetics.Clientmetics
 import com.ootruffle.clientmetics.compat.OneConfigCompat
 import org.polyfrost.oneconfig.api.ui.v1.ExperimentalOneConfigUiApi
 import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
 import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigUITheme
+import org.polyfrost.oneconfig.api.ui.v1.theme.ProvideOneConfigTheme
+import org.polyfrost.oneconfig.api.ui.v1.theme.ThemeStyle
 
 /**
- * Reads OneConfig's active theme through its public UI API. That covers every theme, the Glass ones
- * and the player's own custom themes included, so the wardrobe uses the theme's real colours,
- * shapes and font. Only touched while OneConfig is active, and it turns itself off if the API is
- * missing or changes, so the wardrobe then falls back to matching the theme's name.
+ * Themes the wardrobe with OneConfig's own theme provider, so it gets the theme exactly as
+ * OneConfig's menu draws it: every built-in and custom theme, the theme's palette accent, accent
+ * text recoloured to stay readable, Reduce Transparency, and the animation when the theme changes.
+ * Only used while OneConfig is active and its UI API answers; otherwise the wardrobe falls back to
+ * [WardrobeThemes.current].
  */
 internal object OneConfigThemeBridge {
     @Volatile private var broken = false
-    private var lastSource: OneConfigUITheme? = null
-    private var lastTheme: WardrobeTheme? = null
 
-    /** The wardrobe version of OneConfig's active theme, or null without OneConfig (or if it can't be read). */
-    fun active(): WardrobeTheme? {
-        if (broken || !OneConfigCompat.isActive()) return null
+    /** Whether OneConfig's theme API can be used (checked outside composition, where errors can be caught). */
+    fun usable(): Boolean {
+        if (broken || !OneConfigCompat.isActive()) return false
         return try {
-            val source = OneConfigTheme.active ?: return null
-            synchronized(this) {
-                // The same instance (or an equal one) keeps the same WardrobeTheme, so the provider only recomposes on a real change.
-                lastTheme?.takeIf { source == lastSource } ?: convert(source).also {
-                    lastSource = source
-                    lastTheme = it
-                }
-            }
+            OneConfigTheme.ensureLoaded()
+            OneConfigTheme.active != null
         } catch (t: Throwable) {
             broken = true
-            Clientmetics.LOGGER.warn("Couldn't read OneConfig's theme; the wardrobe matches it by name instead: {}", t.toString())
-            null
+            Clientmetics.LOGGER.warn("Couldn't use OneConfig's theme; the wardrobe matches it by name instead: {}", t.toString())
+            false
+        }
+    }
+
+    @Composable
+    fun Provide(appearance: Appearance, content: @Composable () -> Unit) {
+        ProvideOneConfigTheme {
+            val source = OneConfigTheme.current
+            val accent = OneConfigTheme.accent
+            val theme = remember(source) { convert(source) }
+            // A gradient shows as a non-solid brush; its end comes from the player's accent setting.
+            val gradient = source.accentBrush !is SolidColor
+            val pair = accent to (if (gradient) WardrobeThemes.accent().second else accent)
+            SideEffect { setAccent(pair) }
+            CompositionLocalProvider(LocalTheme provides theme, LocalAppearance provides appearance, content = content)
         }
     }
 
@@ -58,5 +72,8 @@ internal object OneConfigThemeBridge {
         buttonShape = t.buttonShape,
         circleShape = t.circleShape,
         fontFamily = t.fontFamily,
+        // OneConfig's glass themes scale their own alpha by the opacity sliders and have no accent glow.
+        glass = t.style == ThemeStyle.Glass,
+        glow = t.style != ThemeStyle.Glass,
     )
 }
