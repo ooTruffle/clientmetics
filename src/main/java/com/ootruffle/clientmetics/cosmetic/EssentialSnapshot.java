@@ -77,6 +77,63 @@ public final class EssentialSnapshot {
         return null;
     }
 
+    /** The side ({@code left} or {@code right}) a {@code SIDE} setting picks, lower case, or null. */
+    public String sideOf(String cosmeticId) {
+        final JsonArray list = settings.get(cosmeticId);
+        if (list == null) {
+            return null;
+        }
+        for (JsonElement e : list) {
+            if (!e.isJsonObject()) {
+                continue;
+            }
+            final JsonObject setting = e.getAsJsonObject();
+            if (!"SIDE".equalsIgnoreCase(type(setting)) || !enabled(setting)) {
+                continue;
+            }
+            final JsonElement data = data(setting);
+            if (data != null && data.isJsonObject()) {
+                final JsonElement side = data.getAsJsonObject().get("side");
+                if (side != null && side.isJsonPrimitive()) {
+                    return side.getAsString().toLowerCase(java.util.Locale.ROOT);
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * This cosmetic's settings with the one of {@code type} replaced by {@code data} (added if it
+     * had none), in the {@code a}/{@code b}/{@code c}/{@code d} form Essential's packets use.
+     */
+    public JsonArray withSetting(String cosmeticId, String type, JsonObject data) {
+        final JsonArray out = new JsonArray();
+        final JsonArray list = settings.get(cosmeticId);
+        if (list != null) {
+            for (JsonElement e : list) {
+                if (!e.isJsonObject() || type.equalsIgnoreCase(type(e.getAsJsonObject()))) {
+                    continue;
+                }
+                final JsonObject old = e.getAsJsonObject();
+                final JsonObject copy = new JsonObject();
+                final JsonElement id = old.has("a") ? old.get("a") : old.get("id");
+                copy.add("a", id != null ? id : new com.google.gson.JsonPrimitive(cosmeticId));
+                copy.addProperty("b", type(old));
+                copy.addProperty("c", enabled(old));
+                final JsonElement oldData = data(old);
+                copy.add("d", oldData != null ? oldData : new JsonObject());
+                out.add(copy);
+            }
+        }
+        final JsonObject setting = new JsonObject();
+        setting.addProperty("a", cosmeticId);
+        setting.addProperty("b", type);
+        setting.addProperty("c", true);
+        setting.add("d", data);
+        out.add(setting);
+        return out;
+    }
+
     /** {@code b}/{@code type}: the setting kind. */
     private static String type(JsonObject setting) {
         final JsonElement e = setting.has("b") ? setting.get("b") : setting.get("type");

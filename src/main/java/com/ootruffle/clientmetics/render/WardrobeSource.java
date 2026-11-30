@@ -149,7 +149,7 @@ public abstract class WardrobeSource {
     /** Whether this source can change its outfit from the wardrobe. */
     public boolean canToggle() { return true; }
 
-    /** Whether equipped items have settings (Lunar's per-item flags and hat height). */
+    /** Whether equipped items have settings (Lunar's per-item flags and hat height, Essential's side and variant). */
     public abstract boolean hasSettings();
 
     /** Draws {@code entity} wearing this account's whole outfit. */
@@ -180,6 +180,8 @@ public abstract class WardrobeSource {
         if (category == null || category.isEmpty()) {
             return "Other";
         }
+        // Essential's ids arrive upper-case (HAT, FULL_BODY), so normalise before matching and title-casing.
+        category = category.toLowerCase(java.util.Locale.ROOT);
         switch (category) {
             case "dragon_wings":
             case "wing":
@@ -324,7 +326,7 @@ public abstract class WardrobeSource {
         @Override public String status() { return EssentialAccount.status(); }
         @Override public boolean busy() { return EssentialAccount.isBusy(); }
         @Override public void refresh() { EssentialAccount.refresh(); }
-        @Override public boolean hasSettings() { return false; }
+        @Override public boolean hasSettings() { return true; }
 
         @Override
         public int ownedCount() {

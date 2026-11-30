@@ -61,6 +61,7 @@ public final class EssentialSocket implements WebSocket.Listener {
     private static final String SUBSCRIPTION_UPDATE = "subscription.SubscriptionUpdatePacket";
     private static final String REQUEST_OUTFIT = "cosmetic.outfit.ClientCosmeticOutfitSelectedRequestPacket";
     private static final String UPDATE_EQUIPPED = "cosmetic.outfit.ClientCosmeticOutfitEquippedCosmeticsUpdatePacket";
+    private static final String UPDATE_SETTINGS = "cosmetic.outfit.ClientCosmeticOutfitCosmeticSettingsUpdatePacket";
 
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -206,6 +207,21 @@ public final class EssentialSocket implements WebSocket.Listener {
             body.addProperty("c", cosmeticId);
         }
         send(UPDATE_EQUIPPED, UUID.randomUUID().toString(), body);
+    }
+
+    /**
+     * Replaces one cosmetic's settings on an outfit ({@code SIDE}, {@code VARIANT} and so on, each
+     * {@code {"a": cosmetic id, "b": type, "c": enabled, "d": data}}), as Essential's wardrobe does.
+     */
+    public void updateCosmeticSettings(String outfitId, String cosmeticId, JsonArray settings) {
+        if (outfitId == null || cosmeticId == null || settings == null) {
+            return;
+        }
+        final JsonObject body = new JsonObject();
+        body.addProperty("a", outfitId);
+        body.addProperty("b", cosmeticId);
+        body.add("c", settings);
+        send(UPDATE_SETTINGS, UUID.randomUUID().toString(), body);
     }
 
     // ---- sending ----

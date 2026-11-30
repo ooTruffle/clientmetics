@@ -84,6 +84,9 @@ import androidx.compose.ui.unit.sp
 import com.ootruffle.clientmetics.asset.Catalog
 import com.ootruffle.clientmetics.compat.OneConfigCompat
 import com.ootruffle.clientmetics.cosmetic.CosmeticOptions
+import com.ootruffle.clientmetics.cosmetic.EssentialAccount
+import com.ootruffle.clientmetics.cosmetic.EssentialCosmeticManager
+import com.ootruffle.clientmetics.cosmetic.EssentialOptions
 import com.ootruffle.clientmetics.cosmetic.LunarAccount
 import com.ootruffle.clientmetics.cosmetic.Recolours
 import com.ootruffle.clientmetics.Config
@@ -381,7 +384,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             // With every source off, `source` is only a placeholder: don't show its connection status.
             View(
                 source, sources, source.loaded(), source.busy(), if (sources.isEmpty()) "" else source.status(),
-                source.owned(), source.equipped(), if (source.hasSettings()) LunarAccount.state() else null,
+                source.owned(), source.equipped(), if (source === WardrobeSource.LUNAR) LunarAccount.state() else null,
             )
         }
         var filter by remember { mutableStateOf<String?>(null) }
@@ -916,7 +919,11 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             return
         }
         val state = view.lunarState
-        val shown = if (item.lunarId >= 0 && state != null) LunarSettings(state, item.lunarId, view.busy) else false
+        val shown = when {
+            item.lunarId >= 0 && state != null -> LunarSettings(state, item.lunarId, view.busy)
+            item.essentialId != null -> EssentialSettings(item.essentialId, view.busy)
+            else -> false
+        }
         if (Config.get().recolours) {
             ColourSetting(item.key)
         } else if (!shown) {
@@ -943,6 +950,58 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             ) { if (on) Icon("tick", theme.accentTextColor, Modifier.size(10.dp)) }
             Label(label, 13.sp, if (hovered) theme.textColor else theme.textColorSecondary, maxLines = 1)
         }
+    }
+
+    /**
+     * An equipped Essential cosmetic's own settings, saved to the Essential outfit so Essential
+     * users see them too: which side a one-sided cosmetic is worn on, and its colour variant.
+     * False if it has neither (or they're still loading).
+     */
+    @Composable
+    private fun EssentialSettings(id: String, busy: Boolean): Boolean {
+        val theme = LocalTheme.current
+        val options = EssentialOptions.of(id) ?: return false
+        if (options.isEmpty()) return false
+        val outfit = EssentialCosmeticManager.outfit(EssentialCosmeticManager.selfId())
+        if (options.sides.size >= 2) {
+            val picked = outfit?.sideOf(id)?.takeIf { it in options.sides } ?: options.defaultSide
+            Label("Side", 13.sp, theme.textColorSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (side in options.sides) {
+                    Chip(side.replaceFirstChar { it.uppercase() }, side == picked, {
+                        if (!busy && side != picked) EssentialAccount.setSide(id, side)
+                    })
+                }
+            }
+        }
+        if (options.variants.size >= 2) {
+            val chosen = outfit?.variantOf(id).orEmpty()
+            val picked = options.variants.firstOrNull { it.name.equals(chosen, ignoreCase = true) } ?: options.variants[0]
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label("Variant", 13.sp, theme.textColorSecondary)
+                Label(WardrobeSource.pretty(picked.name), 13.sp, theme.textColor, maxLines = 1)
+            }
+            for (row in options.variants.chunked(10)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (variant in row) {
+                        val interaction = rememberInteractionSource()
+                        val hovered by interaction.collectIsHoveredAsState()
+                        val selectedVariant = variant === picked
+                        Box(
+                            Modifier.size(18.dp).clip(theme.checkBoxShape)
+                                .background(if (variant.color >= 0) Color(0xFF000000.toInt() or variant.color) else theme.componentBackground)
+                                .border(
+                                    if (selectedVariant || hovered) 2.dp else 1.dp,
+                                    if (selectedVariant) theme.textColor else theme.borderColor, theme.checkBoxShape,
+                                )
+                                .onClick(interaction) { if (!busy && !selectedVariant) EssentialAccount.setVariant(id, variant.name) }
+                                .pointerHoverIcon(PointerIcon.Hand),
+                        )
+                    }
+                }
+            }
+        }
+        return true
     }
 
     /** An equipped Lunar cosmetic's own settings; false if it has none. */

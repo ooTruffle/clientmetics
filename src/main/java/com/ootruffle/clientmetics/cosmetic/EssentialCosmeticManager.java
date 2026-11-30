@@ -393,6 +393,33 @@ public final class EssentialCosmeticManager {
         return true;
     }
 
+    /**
+     * Replaces one cosmetic's settings on the selected outfit, and shows the change on this player
+     * straight away. Returns false when there's nothing to send it on.
+     */
+    public static boolean updateCosmeticSettings(String cosmeticId, JsonArray settings) {
+        final EssentialSocket s = socket;
+        final String outfitId = selectedOutfitId;
+        if (s == null || !s.isOpen() || outfitId == null || cosmeticId == null) {
+            return false;
+        }
+        s.updateCosmeticSettings(outfitId, cosmeticId, settings);
+        applyLocalSettings(cosmeticId, settings);
+        return true;
+    }
+
+    /** Mirrors a settings change into the local outfit, so it shows before Essential confirms it. */
+    static void applyLocalSettings(String cosmeticId, JsonArray settings) {
+        final UUID self = selfId();
+        final EssentialSnapshot previous = self == null ? null : OUTFITS.get(self);
+        if (previous == null) {
+            return;
+        }
+        final Map<String, JsonArray> next = new LinkedHashMap<>(previous.settings);
+        next.put(cosmeticId, settings);
+        store(self.toString(), previous.equipped, next);
+    }
+
     /** Mirrors an equip we just sent into the local outfit, so it shows before Essential confirms it. */
     private static void applyLocalEquip(String slot, String cosmeticId) {
         final UUID self = selfId();

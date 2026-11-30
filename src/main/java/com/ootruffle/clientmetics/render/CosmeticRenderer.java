@@ -593,10 +593,25 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
      * Bones of one Essential cosmetic to leave out, given the rest of the outfit: what other worn
      * cosmetics hide of it ({@code EXTERNAL_HIDDEN_BONE}), and the parts of it that hide under
      * them ({@code COSMETIC_BONE_HIDING}). Without these, two clothes on the same surface (a
-     * hoodie over a maid outfit) are both drawn and fight. Null when nothing is hidden.
+     * hoodie over a maid outfit) are both drawn and fight. Also the sides the wearer didn't pick,
+     * for a cosmetic worn on one side only. Null when nothing is hidden.
      */
     public static java.util.Set<String> hiddenBones(EssentialSnapshot outfit, String id, GeoCosmetic geo) {
         java.util.Set<String> out = null;
+        if (!geo.sideBones.isEmpty()) {
+            String side = outfit.sideOf(id);
+            if (side == null || !geo.sideBones.containsKey(side)) {
+                side = geo.fallbackSide();
+            }
+            for (java.util.Map.Entry<String, java.util.Set<String>> e : geo.sideBones.entrySet()) {
+                if (!e.getKey().equals(side)) {
+                    if (out == null) {
+                        out = new java.util.HashSet<>();
+                    }
+                    out.addAll(e.getValue());
+                }
+            }
+        }
         for (String other : outfit.equipped.values()) {
             if (other.equals(id)) {
                 continue;
