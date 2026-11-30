@@ -67,6 +67,14 @@ public final class GeoCosmetic {
      */
     public volatile Map<String, java.util.Set<String>> hiddenUnder = Collections.emptyMap();
     /**
+     * Essential: bones tagged with a {@code side} ({@code left} or {@code right}, lower case) to
+     * their names, lower case. Only the side the wearer picked is drawn (a bracelet on one wrist);
+     * empty if the cosmetic has no sides.
+     */
+    public volatile Map<String, java.util.Set<String>> sideBones = Collections.emptyMap();
+    /** Essential {@code DEFAULT_SIDE}: the side drawn when the wearer hasn't picked one, or null. */
+    public volatile String defaultSide;
+    /**
      * Essential: where this cosmetic's torso is, for drawing it over the Feminine Gender Mod's
      * breasts: {@code {front face u, front face v, inflate, texture width, texture height}} of each
      * body-sized (8x12x4) cube, innermost first (a solid top and its overlay layer), or null if none.
@@ -269,8 +277,11 @@ public final class GeoCosmetic {
         // the wearer's skin instead of always taking whichever sorts first.
         final List<GeoModel> models = new ArrayList<>();
         final List<Molang.Expr> conditions = new ArrayList<>();
+        final Map<String, java.util.Set<String>> sides = new java.util.HashMap<>();
         for (String path : geometries) {
-            models.add(GeoModel.parse(json(EssentialFiles.PREFIX + id + "/" + path)));
+            final JsonObject geometry = json(EssentialFiles.PREFIX + id + "/" + path);
+            models.add(GeoModel.parse(geometry));
+            readSides(geometry, sides);
             final String lower = path.toLowerCase(java.util.Locale.ROOT);
             if (lower.contains("alex")) {
                 conditions.add(Molang.compile("query.is_slim_model"));
@@ -312,6 +323,8 @@ public final class GeoCosmetic {
         geo.skinMaskSteve = steveMask.hidden;
         geo.skinMaskAlex = alexMask.hidden;
         readBoneHiding(entry, geo);
+        geo.sideBones = sides;
+        geo.defaultSide = defaultSide(entry);
         geo.torsoFront = torsoFront(json(EssentialFiles.PREFIX + id + "/" + geometries.get(0)));
         return geo;
     }
@@ -411,6 +424,71 @@ public final class GeoCosmetic {
             bone = parents.get(bone);
         }
         return false;
+    }
+
+    /** Essential's side order: the first one a cosmetic has is its default. */
+    public static final List<String> SIDE_ORDER = java.util.Arrays.asList("front", "left", "right", "back");
+
+    /** The side drawn when the wearer hasn't picked one: {@code DEFAULT_SIDE}, else the first it has. */
+    public String fallbackSide() {
+        if (defaultSide != null && sideBones.containsKey(defaultSide)) {
+            return defaultSide;
+        }
+        for (String side : SIDE_ORDER) {
+            if (sideBones.containsKey(side)) {
+                return side;
+            }
+        }
+        return sideBones.isEmpty() ? null : sideBones.keySet().iterator().next();
+    }
+
+    /** Adds the bones of a geometry file that carry a {@code side} to {@code out}, by side. */
+    public static void readSides(JsonObject root, Map<String, java.util.Set<String>> out) {
+        final com.google.gson.JsonArray geometries = root.getAsJsonArray("minecraft:geometry");
+        if (geometries == null || geometries.size() == 0) {
+            return;
+        }
+        final JsonObject geo = geometries.get(0).getAsJsonObject();
+        if (!geo.has("bones")) {
+            return;
+        }
+        for (JsonElement e : geo.getAsJsonArray("bones")) {
+            final JsonObject b = e.getAsJsonObject();
+            final String side = str(b, "side");
+            final String name = str(b, "name");
+            // str() gives "" for a missing key: most bones have no side and are always drawn.
+            if (!side.isEmpty() && !name.isEmpty()) {
+                out.computeIfAbsent(side.toLowerCase(java.util.Locale.ROOT), k -> new java.util.HashSet<>())
+                        .add(name.toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+    }
+
+    /** The {@code DEFAULT_SIDE} property in settings.json, lower case, or null. */
+    public static String defaultSide(EssentialCatalog.Entry entry) {
+        final String settingsPath = entry.settings();
+        if (settingsPath == null) {
+            return null;
+        }
+        try {
+            final JsonElement parsed = new JsonParser().parse(new String(
+                    AssetFiles.read(EssentialFiles.PREFIX + entry.id + "/" + settingsPath), StandardCharsets.UTF_8));
+            if (parsed.isJsonArray()) {
+                for (JsonElement element : parsed.getAsJsonArray()) {
+                    if (!element.isJsonObject() || !"DEFAULT_SIDE".equalsIgnoreCase(str(element.getAsJsonObject(), "type"))) {
+                        continue;
+                    }
+                    final JsonElement data = element.getAsJsonObject().get("data");
+                    final String side = data != null && data.isJsonObject() ? str(data.getAsJsonObject(), "side") : "";
+                    if (!side.isEmpty()) {
+                        return side.toLowerCase(java.util.Locale.ROOT);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        return null;
     }
 
     /** Reads the {@code EXTERNAL_HIDDEN_BONE} and {@code COSMETIC_BONE_HIDING} rules from settings.json. */

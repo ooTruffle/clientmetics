@@ -184,4 +184,46 @@ public final class EssentialAccount {
         }
     }
 
+    /** Wears a one-sided cosmetic on {@code side} ({@code left}, {@code right}, ...). */
+    public static void setSide(String cosmeticId, String side) {
+        final com.google.gson.JsonObject data = new com.google.gson.JsonObject();
+        data.addProperty("side", side);
+        changeSetting(cosmeticId, "SIDE", data, "Side");
+    }
+
+    /** Picks one of a cosmetic's colour variants, by its name in {@code settings.json}. */
+    public static void setVariant(String cosmeticId, String variant) {
+        final com.google.gson.JsonObject data = new com.google.gson.JsonObject();
+        data.addProperty("variant", variant);
+        changeSetting(cosmeticId, "VARIANT", data, "Variant");
+    }
+
+    /** Saves one setting of an equipped cosmetic to the selected outfit, as Essential's wardrobe does. */
+    private static void changeSetting(String cosmeticId, String type, com.google.gson.JsonObject data, String label) {
+        final State current = state;
+        if (cosmeticId == null || busy || current == null || !current.isEquipped(cosmeticId)) {
+            return;
+        }
+        final java.util.UUID self = EssentialCosmeticManager.selfId();
+        final EssentialSnapshot live = self == null ? null : EssentialCosmeticManager.outfit(self);
+        final EssentialSnapshot base = live != null ? live
+                : new EssentialSnapshot(self, current.slots, Collections.<String, com.google.gson.JsonArray>emptyMap());
+        final com.google.gson.JsonArray settings = base.withSetting(cosmeticId, type, data);
+        if (demo) {
+            if (self != null) {
+                final Map<String, com.google.gson.JsonArray> next = new LinkedHashMap<>(base.settings);
+                next.put(cosmeticId, settings);
+                EssentialCosmeticManager.showOutfit(new EssentialSnapshot(self, base.equipped, next));
+            }
+            message = label + " changed (demo).";
+            return;
+        }
+        if (!EssentialCosmeticManager.isConnected()) {
+            message = "Not connected to Essential.";
+            return;
+        }
+        message = EssentialCosmeticManager.updateCosmeticSettings(cosmeticId, settings)
+                ? "Saved the " + label.toLowerCase(java.util.Locale.ROOT) + "." : "Couldn't send that change to Essential.";
+    }
+
 }

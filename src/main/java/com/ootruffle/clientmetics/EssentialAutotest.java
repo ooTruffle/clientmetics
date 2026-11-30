@@ -42,9 +42,16 @@ final class EssentialAutotest {
             {{"PANTS", "SKIRT"}, {"HAT", "CAT_EARS"}, {"CAPE", CAPE_DISABLED}},
             // A Minecraft cape: not drawn as a model (the dev account has no real cape, so none shows).
             {{"TOP", "HOODIE"}, {"CAPE", MOJANG_CAPE}},
+            // A one-sided cosmetic with nothing picked: only its default (left) wrist.
+            {{"ARMS", "PRIDE_BRACELET"}},
+            // The same, worn on the right in a chosen colour.
+            {{"ARMS", "PRIDE_BRACELET"}},
     };
     private static final String BLUE_SKIRT =
             "{\"SKIRT\":[{\"a\":\"UNUSED\",\"b\":\"VARIANT\",\"c\":true,\"d\":{\"variant\":\"blue\"}}]}";
+
+    private static final String RIGHT_TRANS_BRACELET = "[{\"a\":\"PRIDE_BRACELET\",\"b\":\"SIDE\",\"c\":true,\"d\":{\"side\":\"right\"}},"
+            + "{\"a\":\"PRIDE_BRACELET\",\"b\":\"VARIANT\",\"c\":true,\"d\":{\"variant\":\"transgender\"}}]";
 
     private static int step;
     private static int ticks;
@@ -221,6 +228,9 @@ final class EssentialAutotest {
         final Map<String, JsonArray> settings = new LinkedHashMap<>();
         if (outfit == 1) {
             settings.put("SKIRT", new JsonParser().parse(BLUE_SKIRT).getAsJsonObject().getAsJsonArray("SKIRT"));
+        }
+        if (outfit == 4) {
+            settings.put("PRIDE_BRACELET", new JsonParser().parse(RIGHT_TRANS_BRACELET).getAsJsonArray());
         }
         return new EssentialSnapshot(self, slots, settings);
     }

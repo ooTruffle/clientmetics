@@ -135,7 +135,11 @@ own player immediately, without waiting for Essential to echo it back.
 - Only cosmetics Essential reports as owned are listed. Clicking never buys, unlocks or moves anything.
 - The change goes to the outfit Essential currently has selected.
 - It needs the Essential connection up. Until Essential has sent your outfits, the tab says so.
-- Slots this mod can't draw can still be equipped; per-item settings are Lunar-only.
+- Slots this mod can't draw can still be equipped.
+- An equipped cosmetic's settings (the cog) pick its side, for one-sided cosmetics like the Pride Bracelet, and its
+  colour variant. They're saved to the outfit with `ClientCosmeticOutfitCosmeticSettingsUpdatePacket`, as Essential's
+  own wardrobe does, so Essential users see them too. With no side picked, the cosmetic's `DEFAULT_SIDE` is used, else
+  the first of front, left, right, back it has (Essential's rule).
 - Cosmetics with no colour chosen use the cosmetic's default colour (the first in its `settings.json`).
 - Animated textures (frames stacked down the image, sized by the model's `texture_width`/`texture_height`)
   play their frames; Essential ships no frame time, so 2 ticks per frame is an approximation.
