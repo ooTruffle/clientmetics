@@ -92,7 +92,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     public boolean debug = false;
 
     private ClientmeticsPage() {
-        super("clientmetics.json", "Clientmetics", Category.VISUALS);
+        super("clientmetics.json", "/assets/clientmetics/oneconfig_icon.svg", "Clientmetics", Category.VISUALS);
     }
 
     /** Opens this page (from the wardrobe's sidebar). */
