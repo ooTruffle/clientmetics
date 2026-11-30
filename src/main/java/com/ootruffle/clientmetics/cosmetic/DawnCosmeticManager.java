@@ -65,6 +65,10 @@ public final class DawnCosmeticManager {
 
     /** The player's Dawn outfit, or null if they aren't known to be on Dawn. */
     public static DawnCosmeticSnapshot outfit(UUID uuid) {
+        final DawnCosmeticSnapshot local = LocalUnlock.dawn(uuid);
+        if (local != null) {
+            return local;
+        }
         return uuid == null ? null : OUTFITS.get(uuid);
     }
 

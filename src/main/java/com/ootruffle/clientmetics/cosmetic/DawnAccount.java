@@ -25,6 +25,9 @@ import java.util.concurrent.Executors;
  * <p>
  * Dawn has one cosmetic per slot ({@code COSMETIC_TYPE_HAT}, {@code COSMETIC_TYPE_CAPE}...), so
  * equipping replaces whatever is in that slot. Slots this mod doesn't know are sent back unchanged.
+ * <p>
+ * With {@link LocalUnlock} on, every equippable catalogue cosmetic counts as owned and changes are
+ * kept on this client: nothing is sent to Dawn.
  */
 public final class DawnAccount {
 
@@ -98,6 +101,12 @@ public final class DawnAccount {
         }
         final String problem = unavailable();
         if (problem != null) {
+            if (LocalUnlock.ENABLED && Config.get().dawnOn() && DawnCatalog.get() != null) {
+                // The account can't be read, but local unlock doesn't need it.
+                state = withLocal(new ArrayList<>(), new LinkedHashMap<>());
+                status = "Local unlock: couldn't reach your Dawn account, starting from an empty outfit. Nothing is synced.";
+                return;
+            }
             status = problem;
             return;
         }
@@ -107,10 +116,20 @@ public final class DawnAccount {
             try {
                 final List<String> owned = withToken(DawnApi::owned);
                 final Map<String, String> slots = withToken(DawnApi::equipped);
+                if (LocalUnlock.ENABLED) {
+                    state = withLocal(owned, slots);
+                    status = "Local unlock: every cosmetic is available. Changes are only shown on this client.";
+                    return;
+                }
                 state = new State(owned, slots);
                 showSelf(state);
                 status = owned.isEmpty() ? "Your Dawn account doesn't own any cosmetics yet." : "";
             } catch (Exception e) {
+                if (LocalUnlock.ENABLED && DawnCatalog.get() != null) {
+                    state = withLocal(new ArrayList<>(), new LinkedHashMap<>());
+                    status = "Local unlock: couldn't load your Dawn account (" + message(e) + "), starting from an empty outfit.";
+                    return;
+                }
                 status = "Couldn't load your Dawn cosmetics: " + message(e);
                 Clientmetics.LOGGER.warn("Couldn't load the Dawn wardrobe: {}", e.toString());
             } finally {
@@ -146,6 +165,18 @@ public final class DawnAccount {
         if (demo) {
             state = new State(current.owned, next);
             showSelf(state);
+            return;
+        }
+        if (LocalUnlock.ENABLED) {
+            // Kept on this client only: never sent to Dawn.
+            localSlots = next;
+            state = new State(current.owned, next);
+            final DawnCosmeticSnapshot snapshot = selfSnapshot(state);
+            LocalUnlock.setDawn(snapshot);
+            if (snapshot != null) {
+                com.ootruffle.clientmetics.render.CosmeticRenderer.preloadDawn(snapshot.equipped.values());
+            }
+            status = (unequip ? "Unequipped " : "Equipped ") + name + LocalUnlock.NOTE;
             return;
         }
         final String problem = unavailable();
@@ -207,18 +238,43 @@ public final class DawnAccount {
         }
     }
 
+    /** Local unlock: the outfit picked on this client so far (slot to slug), or null if none yet. */
+    private static volatile Map<String, String> localSlots;
+
+    /** Local unlock: every equippable catalogue cosmetic as owned, and the outfit picked here over the loaded one. */
+    private static State withLocal(List<String> owned, Map<String, String> loadedSlots) {
+        final Set<String> all = new java.util.LinkedHashSet<>(owned);
+        final DawnCatalog catalog = DawnCatalog.get();
+        if (catalog != null) {
+            for (DawnCatalog.Entry e : catalog.entries()) {
+                if (EQUIPPABLE.contains(e.type)) {
+                    all.add(e.slug);
+                }
+            }
+        }
+        final Map<String, String> local = localSlots;
+        return new State(new ArrayList<>(all), local != null ? local : loadedSlots);
+    }
+
     /** Shows the saved outfit on your own player straight away (the gateway confirms it later). */
     private static void showSelf(State s) {
+        final DawnCosmeticSnapshot snapshot = selfSnapshot(s);
+        if (snapshot != null) {
+            DawnCosmeticManager.showOutfit(snapshot);
+        }
+    }
+
+    private static DawnCosmeticSnapshot selfSnapshot(State s) {
         final UUID self = com.ootruffle.clientmetics.platform.Game.get().sessionId();
         if (self == null) {
-            return;
+            return null;
         }
         final Map<String, String> outfit = new LinkedHashMap<>();
         for (Map.Entry<String, String> e : s.slots.entrySet()) {
             final String key = e.getKey().startsWith(SLOT_PREFIX) ? e.getKey().substring(SLOT_PREFIX.length()) : e.getKey();
             outfit.put(key.toLowerCase(Locale.ROOT), e.getValue());
         }
-        DawnCosmeticManager.showOutfit(DawnCosmeticSnapshot.of(self, outfit));
+        return DawnCosmeticSnapshot.of(self, outfit);
     }
 
     private static String message(Exception e) {

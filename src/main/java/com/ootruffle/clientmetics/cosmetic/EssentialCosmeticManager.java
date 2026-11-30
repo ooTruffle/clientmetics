@@ -78,6 +78,10 @@ public final class EssentialCosmeticManager {
 
     /** The player's Essential outfit, or null if they aren't known to be on Essential. */
     public static EssentialSnapshot outfit(UUID uuid) {
+        final EssentialSnapshot local = LocalUnlock.essential(uuid);
+        if (local != null) {
+            return local;
+        }
         return uuid == null ? null : OUTFITS.get(uuid);
     }
 
