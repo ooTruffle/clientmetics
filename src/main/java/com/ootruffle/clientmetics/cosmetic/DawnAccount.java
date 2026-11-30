@@ -169,10 +169,10 @@ public final class DawnAccount {
         }
         if (LocalUnlock.ENABLED) {
             // Kept on this client only: never sent to Dawn.
-            localSlots = next;
             state = new State(current.owned, next);
-            final DawnCosmeticSnapshot snapshot = selfSnapshot(state);
-            LocalUnlock.setDawn(snapshot);
+            final UUID self = com.ootruffle.clientmetics.platform.Game.get().sessionId();
+            LocalUnlock.setDawn(self, next); // Saved to disk.
+            final DawnCosmeticSnapshot snapshot = LocalUnlock.dawn(self);
             if (snapshot != null) {
                 com.ootruffle.clientmetics.render.CosmeticRenderer.preloadDawn(snapshot.equipped.values());
             }
@@ -238,9 +238,6 @@ public final class DawnAccount {
         }
     }
 
-    /** Local unlock: the outfit picked on this client so far (slot to slug), or null if none yet. */
-    private static volatile Map<String, String> localSlots;
-
     /** Local unlock: every equippable catalogue cosmetic as owned, and the outfit picked here over the loaded one. */
     private static State withLocal(List<String> owned, Map<String, String> loadedSlots) {
         final Set<String> all = new java.util.LinkedHashSet<>(owned);
@@ -252,7 +249,7 @@ public final class DawnAccount {
                 }
             }
         }
-        final Map<String, String> local = localSlots;
+        final Map<String, String> local = LocalUnlock.dawnSlots(com.ootruffle.clientmetics.platform.Game.get().sessionId());
         return new State(new ArrayList<>(all), local != null ? local : loadedSlots);
     }
 
@@ -266,15 +263,17 @@ public final class DawnAccount {
 
     private static DawnCosmeticSnapshot selfSnapshot(State s) {
         final UUID self = com.ootruffle.clientmetics.platform.Game.get().sessionId();
-        if (self == null) {
-            return null;
-        }
+        return self == null ? null : snapshotOf(self, s.slots);
+    }
+
+    /** {@code player} wearing {@code slots} ({@code COSMETIC_TYPE_HAT} to slug), as the renderer reads it. */
+    static DawnCosmeticSnapshot snapshotOf(UUID player, Map<String, String> slots) {
         final Map<String, String> outfit = new LinkedHashMap<>();
-        for (Map.Entry<String, String> e : s.slots.entrySet()) {
+        for (Map.Entry<String, String> e : slots.entrySet()) {
             final String key = e.getKey().startsWith(SLOT_PREFIX) ? e.getKey().substring(SLOT_PREFIX.length()) : e.getKey();
             outfit.put(key.toLowerCase(Locale.ROOT), e.getValue());
         }
-        return DawnCosmeticSnapshot.of(self, outfit);
+        return DawnCosmeticSnapshot.of(player, outfit);
     }
 
     private static String message(Exception e) {

@@ -232,8 +232,7 @@ public final class LunarAccount {
         if (LocalUnlock.ENABLED) {
             // Kept on this client only: never sent to Lunar.
             state = new State(current.owned, sent, next);
-            localEquipped = next;
-            LocalUnlock.setLunar(com.ootruffle.clientmetics.platform.Game.get().sessionId(), state.equipped);
+            LocalUnlock.setLunar(com.ootruffle.clientmetics.platform.Game.get().sessionId(), next); // Saved to disk.
             CosmeticRenderer.preload(state.equipped);
             status = working.replace("...", "") + LocalUnlock.NOTE;
             return;
@@ -262,15 +261,12 @@ public final class LunarAccount {
         });
     }
 
-    /** With local unlock on, the outfit picked here so far (raw cosmetics), or null if none yet. */
-    private static volatile List<byte[]> localEquipped;
-
     /** Local unlock: keeps the outfit picked on this client over the one just read from Lunar. */
     private static State withLocal(State loaded) {
         if (!LocalUnlock.ENABLED) {
             return loaded;
         }
-        final List<byte[]> local = localEquipped;
+        final List<byte[]> local = LocalUnlock.lunarRaw(com.ootruffle.clientmetics.platform.Game.get().sessionId());
         final byte[] outfit = loaded.outfit != null ? loaded.outfit : emptyOutfit();
         return new State(new ArrayList<>(loaded.owned), outfit, local != null ? local : loaded.equippedRaw);
     }
