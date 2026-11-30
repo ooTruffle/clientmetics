@@ -54,7 +54,7 @@ public final class EssentialSnapshot {
         return "";
     }
 
-    /** A translate offset a {@code PLAYER_POSITION_ADJUSTMENT} setting asks for, in blocks, or null. */
+    /** A translate offset a {@code PLAYER_POSITION_ADJUSTMENT} setting asks for, in pixels, or null. */
     public float[] positionAdjustment(String cosmeticId) {
         final JsonArray list = settings.get(cosmeticId);
         if (list == null) {

@@ -28,14 +28,21 @@ public final class EssentialOptions {
     /** Its colour variants (the first is the default); empty or one if there's nothing to pick. */
     public final List<EssentialFiles.Variant> variants;
 
-    private EssentialOptions(List<String> sides, String defaultSide, List<EssentialFiles.Variant> variants) {
+    /** How far it can be moved up and down, in pixels ({@code {min, max}}), or null if it can't be. */
+    public final float[] heightRange;
+
+    /** One press of the height buttons, in pixels. */
+    public static final float HEIGHT_STEP = 0.5f;
+
+    private EssentialOptions(List<String> sides, String defaultSide, List<EssentialFiles.Variant> variants, float[] heightRange) {
         this.sides = Collections.unmodifiableList(sides);
         this.defaultSide = defaultSide;
         this.variants = Collections.unmodifiableList(variants);
+        this.heightRange = heightRange;
     }
 
     public boolean isEmpty() {
-        return sides.size() < 2 && variants.size() < 2;
+        return sides.size() < 2 && variants.size() < 2 && heightRange == null;
     }
 
     /** This cosmetic's options, or null while they're still being read. */
@@ -65,6 +72,6 @@ public final class EssentialOptions {
         if (defaultSide == null || !sides.contains(defaultSide)) {
             defaultSide = sides.isEmpty() ? null : sides.get(0);
         }
-        return new EssentialOptions(sides, defaultSide, EssentialFiles.variants(entry));
+        return new EssentialOptions(sides, defaultSide, EssentialFiles.variants(entry), EssentialFiles.heightRange(entry));
     }
 }

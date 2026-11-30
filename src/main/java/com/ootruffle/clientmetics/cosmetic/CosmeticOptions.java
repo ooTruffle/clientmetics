@@ -71,6 +71,14 @@ public final class CosmeticOptions {
             }
         }
 
+        /** Sets the offset to {@code value} (kept in range) and saves it to Lunar. */
+        public void set(EquippedCosmetic c, float value) {
+            final float next = Math.round(Math.max(min, Math.min(max, value)) * 100f) / 100f;
+            if (next != c.hatHeightOffset) {
+                LunarAccount.setHeightOffset(c.id, next);
+            }
+        }
+
         public void reset(EquippedCosmetic c) {
             if (c.hatHeightOffset != 0) {
                 LunarAccount.setHeightOffset(c.id, 0);

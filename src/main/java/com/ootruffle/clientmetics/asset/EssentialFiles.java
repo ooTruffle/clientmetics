@@ -197,6 +197,48 @@ public final class EssentialFiles {
     }
 
     /**
+     * How far up and down a cosmetic may be moved, in pixels, from the {@code POSITION_RANGE}
+     * property in its {@code settings.json} ({@code y_min}, {@code y_max}): {@code {min, max}}, or
+     * null if it can't be moved. Blocking (may download settings.json); worker threads only.
+     */
+    public static float[] heightRange(EssentialCatalog.Entry entry) {
+        final String settings = entry == null ? null : entry.settings();
+        if (settings == null) {
+            return null;
+        }
+        try {
+            final JsonElement parsed = new JsonParser().parse(new String(
+                    read(PREFIX + entry.id + "/" + settings), StandardCharsets.UTF_8));
+            if (!parsed.isJsonArray()) {
+                return null;
+            }
+            for (JsonElement element : parsed.getAsJsonArray()) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                final JsonObject property = element.getAsJsonObject();
+                final JsonElement type = property.get("type");
+                final JsonElement data = property.get("data");
+                if (type == null || !type.isJsonPrimitive() || !"POSITION_RANGE".equalsIgnoreCase(type.getAsString())
+                        || data == null || !data.isJsonObject()) {
+                    continue;
+                }
+                final JsonElement min = data.getAsJsonObject().get("y_min");
+                final JsonElement max = data.getAsJsonObject().get("y_max");
+                if (min != null && max != null && min.isJsonPrimitive() && max.isJsonPrimitive()
+                        && min.getAsFloat() < max.getAsFloat()) {
+                    return new float[]{min.getAsFloat(), max.getAsFloat()};
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            if (Config.get().debug) {
+                Clientmetics.LOGGER.info("Couldn't read Essential position range for {}: {}", entry.id, e.toString());
+            }
+        }
+        return null;
+    }
+
+    /**
      * For recolouring an Essential texture (see {@link Recolour}): the texture of the cosmetic's
      * brightest, most saturated colour to start from, then every colour's texture (to tell the parts
      * that change colour from the ones that don't). Null if the cosmetic has fewer than two

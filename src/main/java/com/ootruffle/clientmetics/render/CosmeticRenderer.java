@@ -643,7 +643,7 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
 
     /**
      * {@code cosmetic} is the Lunar equip settings, or null for a Dawn or Essential cosmetic (its own
-     * data decides). {@code adjustment} is an extra block offset, or null; {@code hiddenBones} are
+     * data decides). {@code adjustment} is an extra offset in pixels (Y up), or null; {@code hiddenBones} are
      * bone names to leave out, or null. {@code key} names the cosmetic for {@link Recolours}.
      */
     private static void renderGeo(AbstractClientPlayer player, ModelPlayer model, GeoCosmetic geo,
@@ -677,10 +677,11 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
         if (player.isSneaking() && only == null) { // The first-person arm never sneaks.
             GlStateManager.translate(0, -SNEAK_DROP, 0);
         }
+        GlStateManager.scale(1 / 16F, 1 / 16F, 1 / 16F);
         if (adjustment != null) {
+            // Essential's PLAYER_POSITION_ADJUSTMENT is in pixels (its POSITION_RANGE is +-1 or +-2).
             GlStateManager.translate(adjustment[0], adjustment[1], adjustment[2]);
         }
-        GlStateManager.scale(1 / 16F, 1 / 16F, 1 / 16F);
         for (float[] offset : geo.armorOffsets) {
             if (player.getCurrentArmor((int) offset[0]) != null) {
                 GlStateManager.translate(offset[1], offset[2], offset[3]);

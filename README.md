@@ -140,6 +140,11 @@ own player immediately, without waiting for Essential to echo it back.
   colour variant. They're saved to the outfit with `ClientCosmeticOutfitCosmeticSettingsUpdatePacket`, as Essential's
   own wardrobe does, so Essential users see them too. With no side picked, the cosmetic's `DEFAULT_SIDE` is used, else
   the first of front, left, right, back it has (Essential's rule).
+- Face items Essential lets you move (glasses, eyes, the moustache, the anime headband...) get a **Height** setting,
+  within the range their `settings.json` allows (`POSITION_RANGE`, one or two pixels each way). It is Essential's own
+  `PLAYER_POSITION_ADJUSTMENT` setting, so Essential users see it too. Drag the slider next to the player preview (top is
+  highest; the button under it resets). Lunar hats that Lunar allows to move use the same slider, saved to Lunar.
+  Dawn has no such setting.
 - Cosmetics with no colour chosen use the cosmetic's default colour (the first in its `settings.json`).
 - Animated textures (frames stacked down the image, sized by the model's `texture_width`/`texture_height`)
   play their frames; Essential ships no frame time, so 2 ticks per frame is an approximation.
