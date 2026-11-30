@@ -499,7 +499,7 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
         }
         Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
         GlStateManager.pushMatrix();
-        if (player.isSneaking()) {
+        if (com.ootruffle.clientmetics.compat.OverflowAnimationsCompat.modelDropsWhenSneaking(player)) {
             GlStateManager.translate(0, SNEAK_DROP, 0);
         }
         (head ? model.bipedHead : model.bipedBody).postRender(0.0625F);
@@ -674,7 +674,7 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
         // Undo the player renderer's flip: feet at the origin, Y up, X un-mirrored.
         GlStateManager.translate(0, MODEL_ORIGIN, 0);
         GlStateManager.scale(-1, -1, 1);
-        if (player.isSneaking() && only == null) { // The first-person arm never sneaks.
+        if (only == null && com.ootruffle.clientmetics.compat.OverflowAnimationsCompat.modelDropsWhenSneaking(player)) { // The first-person arm never sneaks.
             GlStateManager.translate(0, -SNEAK_DROP, 0);
         }
         GlStateManager.scale(1 / 16F, 1 / 16F, 1 / 16F);

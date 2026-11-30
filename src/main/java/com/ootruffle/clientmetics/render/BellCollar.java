@@ -193,7 +193,7 @@ public final class BellCollar {
         final float side = swing == null ? 0 : swing.prevSide + (swing.side - swing.prevSide) * partialTicks;
 
         GlStateManager.pushMatrix();
-        if (player.isSneaking()) {
+        if (com.ootruffle.clientmetics.compat.OverflowAnimationsCompat.modelDropsWhenSneaking(player)) {
             GlStateManager.translate(0, SNEAK_DROP, 0);
         }
         model.bipedBody.postRender(0.0625F);
