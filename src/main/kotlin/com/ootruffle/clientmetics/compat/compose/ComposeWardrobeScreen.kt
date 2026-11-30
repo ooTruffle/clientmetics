@@ -474,9 +474,9 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
     private fun Window(content: @Composable RowScope.() -> Unit) {
         val theme = LocalTheme.current
         val appearance = LocalAppearance.current
-        val glowAlpha = (appearance.glowOpacity / 100f).coerceIn(0f, 1f)
-        val sidebarColor = theme.sidebarBackground.withOpacityPercent(appearance.sidebarOpacity)
-        val pageColor = theme.pageBackground.withOpacityPercent(appearance.pageOpacity)
+        val glowAlpha = theme.glowAlpha(appearance)
+        val sidebarColor = theme.surfaceOpacity(theme.sidebarBackground, appearance.sidebarOpacity, DEFAULT_SIDEBAR_OPACITY)
+        val pageColor = theme.surfaceOpacity(theme.pageBackground, appearance.pageOpacity, DEFAULT_PAGE_OPACITY)
         Row(
             Modifier.size(ShellWidth, ShellHeight)
                 .then(

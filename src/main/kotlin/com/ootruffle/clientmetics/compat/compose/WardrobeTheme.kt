@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
@@ -22,9 +23,9 @@ import org.polyfrost.compose.text.Font
 
 /**
  * The wardrobe's colours and shapes, matching OneConfig's built-in themes (Polyfrosted and
- * Minecraft, dark and light). With OneConfig installed it takes OneConfig's active theme (built-in
- * or custom, see [OneConfigThemeBridge]) and accent; without it, it uses OneConfig's defaults
- * (Polyfrosted Dark with the blue accent).
+ * Minecraft, dark and light). With OneConfig installed it is themed by OneConfig's own provider
+ * (see [OneConfigThemeBridge]), so it matches OneConfig's menu exactly, custom themes included;
+ * without it, it uses OneConfig's defaults (Polyfrosted Dark with the blue accent).
  */
 internal class WardrobeTheme(
     val name: String,
@@ -46,6 +47,10 @@ internal class WardrobeTheme(
     val buttonShape: Shape,
     val circleShape: Shape,
     val fontFamily: FontFamily,
+    /** OneConfig's glass style: the opacity sliders scale the theme's own alpha instead of replacing it. */
+    val glass: Boolean = false,
+    /** Whether OneConfig draws its accent glow behind the window with this theme. */
+    val glow: Boolean = true,
 )
 
 /** How see-through OneConfig's window is (its Transparency preferences, in percent). */
@@ -123,9 +128,7 @@ internal object WardrobeThemes {
 
     fun current(): WardrobeTheme {
         themeOverride?.let { return it }
-        // OneConfig's own theme object: exact colours, shapes and font, custom themes included.
-        OneConfigThemeBridge.active()?.let { return it }
-        // Fallback (older OneConfig, or its UI API failed): match the theme's name to a built-in palette.
+        // Used when OneConfig's theme API can't be (see OneConfigThemeBridge): match the theme's name to a built-in palette.
         val name = OneConfigPrefs.value("activeTheme") as? String ?: return PolyfrostedDark
         all.firstOrNull { it.name.equals(name, true) }?.let { return it }
         // A custom OneConfig theme: get as close as the built-in ones allow.
@@ -171,15 +174,40 @@ internal val AccentGradient: Boolean get() = accentState.first != accentState.se
 internal val AccentBrush: Brush
     get() = if (AccentGradient) Brush.horizontalGradient(listOf(Accent, AccentEnd)) else SolidColor(Accent)
 
-/** Provides the theme, refreshing it from OneConfig a few times a second so changes apply while open. */
+internal fun setAccent(accent: Pair<Color, Color>) {
+    if (accent != accentState) accentState = accent
+}
+
+/**
+ * Provides the theme. With OneConfig it comes from OneConfig's own theme provider; otherwise it is
+ * refreshed a few times a second, so changes apply while the screen is open either way.
+ */
 @Composable
 internal fun WardrobeThemeProvider(content: @Composable () -> Unit) {
-    var theme by androidx.compose.runtime.remember { mutableStateOf(WardrobeThemes.current()) }
-    var appearance by androidx.compose.runtime.remember { mutableStateOf(WardrobeThemes.appearance()) }
+    val appearance = rememberAppearance()
+    val oneConfig = remember {
+        WardrobeThemes.themeOverride == null && WardrobeThemes.accentOverride == null && OneConfigThemeBridge.usable()
+    }
+    if (oneConfig) {
+        OneConfigThemeBridge.Provide(appearance, content)
+        return
+    }
+    var theme by remember { mutableStateOf(WardrobeThemes.current()) }
     LaunchedEffect(Unit) {
         while (true) {
-            WardrobeThemes.accent().let { if (it != accentState) accentState = it }
+            setAccent(WardrobeThemes.accent())
             WardrobeThemes.current().let { if (it !== theme) theme = it }
+            delay(250)
+        }
+    }
+    CompositionLocalProvider(LocalTheme provides theme, LocalAppearance provides appearance, content = content)
+}
+
+@Composable
+private fun rememberAppearance(): Appearance {
+    var appearance by remember { mutableStateOf(WardrobeThemes.appearance()) }
+    LaunchedEffect(Unit) {
+        while (true) {
             WardrobeThemes.appearance().let {
                 if (it.pageOpacity != appearance.pageOpacity || it.sidebarOpacity != appearance.sidebarOpacity || it.glowOpacity != appearance.glowOpacity) {
                     appearance = it
@@ -188,8 +216,24 @@ internal fun WardrobeThemeProvider(content: @Composable () -> Unit) {
             delay(250)
         }
     }
-    CompositionLocalProvider(LocalTheme provides theme, LocalAppearance provides appearance, content = content)
+    return appearance
 }
+
+/** OneConfig's default page and sidebar opacities, the point where a glass theme shows its own alpha. */
+internal const val DEFAULT_PAGE_OPACITY = 88f
+internal const val DEFAULT_SIDEBAR_OPACITY = 80f
+
+/** A surface colour at OneConfig's opacity setting, applied the way OneConfig applies it for this theme. */
+internal fun WardrobeTheme.surfaceOpacity(color: Color, percent: Float, defaultPercent: Float): Color {
+    if (!glass) return color.withOpacityPercent(percent)
+    val a = color.alpha
+    val scaled = if (percent <= defaultPercent) a * percent / defaultPercent else a + (1f - a) * (percent - defaultPercent) / (100f - defaultPercent)
+    return color.copy(alpha = scaled.coerceIn(0f, 1f))
+}
+
+/** How strong the accent glow is (none for themes OneConfig draws without it). */
+internal fun WardrobeTheme.glowAlpha(appearance: Appearance): Float =
+    if (glow) (appearance.glowOpacity / 100f).coerceIn(0f, 1f) else 0f
 
 /** The colour at [percent] opacity (OneConfig's page and sidebar opacity preferences replace the theme's alpha). */
 internal fun Color.withOpacityPercent(percent: Float): Color = copy(alpha = (percent / 100f).coerceIn(0f, 1f))
