@@ -1,6 +1,6 @@
 # Clientmetics
 
-An Ornithe mod for Minecraft 1.8.9 that shows the Lunar Client cosmetics other players have equipped, so a non-Lunar player sees what Lunar users see. It only shows cosmetics players own and have equipped. It never unlocks anything.
+An Ornithe mod for Minecraft 1.8.9 that shows the Lunar Client cosmetics other players have equipped, so a non-Lunar player sees what Lunar users see. It only shows cosmetics players own and have equipped. It never unlocks anything on an account (the optional [local unlock](#local-unlock-launch-argument) mode only changes what your own client draws).
 
 ## AI DISCLOSURE
 this mod is almost entirely sloped, pr's are accepted to clean up the code
@@ -173,7 +173,22 @@ own player immediately, without waiting for Essential to echo it back.
   can take it off. "Cape Disabled" hides the vanilla cape.
 
 This mod never unlocks, buys or transfers cosmetics: the wardrobe only equips what your account
-already owns.
+already owns, except in local unlock mode below, which changes nothing on any account.
+
+### Local unlock (launch argument)
+
+Add `-Dclientmetics.unlockAll=true` to the game's JVM arguments to try on any cosmetic:
+
+- The Lunar, Dawn and Essential tabs list every cosmetic in that client's catalogue, owned or not.
+- Anything you equip, and any setting you change (Lunar's flags and hat height, Essential's side
+  and variant), is only drawn on **your** client. Nothing is sent to Lunar, Dawn or Essential, so
+  your real outfit is left alone and other players keep seeing that real outfit.
+- Your real outfit is still read as the starting point. If the account can't be reached (offline
+  or dev session, or Lunar not connected yet), Lunar and Dawn start from an empty outfit instead.
+  Essential sends its catalogue over its own connection, so it still has to be connected.
+- The local outfit isn't saved: it's gone when the game closes. Colours picked for a cosmetic still
+  go to the Clientmetics colour server, but other players only see a colour on a cosmetic their
+  client says you're really wearing.
 
 It's a separate screen rather than part of PolyPlus's wardrobe. PolyPlus's wardrobe is a Compose UI whose cards and equip buttons are tied to PolyPlus's own items and server, so it can't be extended reliably.
 

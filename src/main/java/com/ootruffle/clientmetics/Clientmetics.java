@@ -45,6 +45,10 @@ public final class Clientmetics implements ModInitializer {
         com.ootruffle.clientmetics.compat.HostClients.init();
         // The catalogues are loaded once the first-launch warning has been accepted (see Consent).
         LOGGER.info("Clientmetics initialised");
+        if (com.ootruffle.clientmetics.cosmetic.LocalUnlock.ENABLED) {
+            LOGGER.warn("Local unlock is on (-D{}=true): every cosmetic can be worn, but only this client sees it."
+                    + " Outfit changes are not sent to Lunar, Dawn or Essential.", com.ootruffle.clientmetics.cosmetic.LocalUnlock.PROPERTY);
+        }
     }
 
     private static volatile boolean openWardrobe;

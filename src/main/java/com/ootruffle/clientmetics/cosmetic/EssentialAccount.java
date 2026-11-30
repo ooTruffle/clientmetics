@@ -20,6 +20,9 @@ import java.util.Set;
  *
  * <p>Essential allows one cosmetic per slot, so equipping replaces whatever was in that slot.
  * Changes are applied locally first and confirmed by whatever Essential echoes back.
+ *
+ * <p>With {@link LocalUnlock} on, every wearable catalogue cosmetic counts as owned and changes are
+ * kept on this client: nothing is sent to Essential.
  */
 public final class EssentialAccount {
 
@@ -110,7 +113,25 @@ public final class EssentialAccount {
             return; // Dev sample data stays put.
         }
         message = "";
-        state = outfitId == null ? null : new State(outfitId, slots, owned);
+        if (outfitId == null) {
+            state = null;
+            return;
+        }
+        if (LocalUnlock.ENABLED) {
+            final Set<String> all = new LinkedHashSet<>(owned);
+            final EssentialCatalog catalog = EssentialCatalog.get();
+            if (catalog != null) {
+                for (EssentialCatalog.Entry entry : catalog.entries()) {
+                    if (EssentialCatalog.isWearable(entry)) {
+                        all.add(entry.id);
+                    }
+                }
+            }
+            final EssentialSnapshot local = LocalUnlock.essential(EssentialCosmeticManager.selfId());
+            state = new State(outfitId, local != null ? local.equipped : slots, all);
+            return;
+        }
+        state = new State(outfitId, slots, owned);
     }
 
     /** Forgets everything (disconnected, or Essential support turned off). */
@@ -168,6 +189,26 @@ public final class EssentialAccount {
             message = (unequip ? "Unequipped " : "Equipped ") + entry.name + " (demo).";
             return;
         }
+        if (LocalUnlock.ENABLED) {
+            // Kept on this client only: never sent to Essential.
+            final Map<String, String> next = new LinkedHashMap<>(current.slots);
+            if (unequip) {
+                next.remove(slot);
+            } else {
+                next.put(slot, cosmeticId);
+            }
+            state = new State(current.outfitId, next, current.owned);
+            final java.util.UUID self = EssentialCosmeticManager.selfId();
+            if (self != null) {
+                final EssentialSnapshot live = EssentialCosmeticManager.outfit(self);
+                final EssentialSnapshot local = new EssentialSnapshot(self, next,
+                        live == null ? Collections.<String, com.google.gson.JsonArray>emptyMap() : live.settings);
+                LocalUnlock.setEssential(local);
+                com.ootruffle.clientmetics.render.CosmeticRenderer.preloadEssential(local);
+            }
+            message = (unequip ? "Unequipped " : "Equipped ") + entry.name + LocalUnlock.NOTE;
+            return;
+        }
         if (!EssentialCosmeticManager.isConnected()) {
             message = "Not connected to Essential.";
             return;
@@ -216,6 +257,17 @@ public final class EssentialAccount {
                 EssentialCosmeticManager.showOutfit(new EssentialSnapshot(self, base.equipped, next));
             }
             message = label + " changed (demo).";
+            return;
+        }
+        if (LocalUnlock.ENABLED) {
+            if (self != null) {
+                final Map<String, com.google.gson.JsonArray> next = new LinkedHashMap<>(base.settings);
+                next.put(cosmeticId, settings);
+                final EssentialSnapshot local = new EssentialSnapshot(self, current.slots, next);
+                LocalUnlock.setEssential(local);
+                com.ootruffle.clientmetics.render.CosmeticRenderer.preloadEssential(local);
+            }
+            message = label + " changed" + LocalUnlock.NOTE;
             return;
         }
         if (!EssentialCosmeticManager.isConnected()) {

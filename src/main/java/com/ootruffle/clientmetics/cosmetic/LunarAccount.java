@@ -5,6 +5,7 @@ import com.ootruffle.clientmetics.asset.Catalog;
 import com.ootruffle.clientmetics.net.LunarSocket;
 import com.ootruffle.clientmetics.net.ProtoMessage;
 import com.ootruffle.clientmetics.net.ProtoWriter;
+import com.ootruffle.clientmetics.render.CosmeticRenderer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -20,6 +21,9 @@ import java.util.UUID;
  * <p>
  * Only cosmetics Lunar lists as owned can be equipped. The outfit is edited as raw protobuf: only
  * its cosmetics list (field 3) is replaced, everything else is sent back unchanged.
+ * <p>
+ * With {@link LocalUnlock} on, every catalogue cosmetic counts as owned and changes are kept on this
+ * client: nothing is sent to Lunar.
  */
 public final class LunarAccount {
 
@@ -86,6 +90,14 @@ public final class LunarAccount {
             return;
         }
         final LunarSocket socket = CosmeticManager.socket();
+        if (socket == null && LocalUnlock.ENABLED && Catalog.get() != null) {
+            // Nothing to read the real outfit from, but local unlock doesn't need the account.
+            if (state == null) {
+                state = withLocal(new State(allOwned(new LinkedHashSet<>()), emptyOutfit(), new ArrayList<>()));
+            }
+            status = "Local unlock: not connected to Lunar, starting from an empty outfit. Nothing is synced.";
+            return;
+        }
         if (socket == null) {
             status = "Not connected to Lunar yet. Join a server (or a world with \"Show My Own Cosmetics\" on) and try again.";
             return;
@@ -103,12 +115,13 @@ public final class LunarAccount {
                 return;
             }
             try {
-                state = parseLogin(res);
+                state = withLocal(parseLogin(res));
                 final UUID self = com.ootruffle.clientmetics.platform.Game.get().sessionId();
-                if (self != null) {
+                if (self != null && !LocalUnlock.ENABLED) {
                     CosmeticManager.showOutfit(self, state.equipped); // So the preview shows it straight away.
                 }
-                status = state.outfit == null
+                status = LocalUnlock.ENABLED ? "Local unlock: every cosmetic is available. Changes are only shown on this client."
+                        : state.outfit == null
                         ? "You have no Lunar outfit yet. Create one in Lunar Client once, then come back."
                         : "";
             } catch (RuntimeException e) {
@@ -125,7 +138,7 @@ public final class LunarAccount {
         if (current == null || current.outfit == null || busy) {
             return;
         }
-        if (socket == null && !demo) {
+        if (socket == null && !demo && !LocalUnlock.ENABLED) {
             status = "Lost the connection to Lunar; it reconnects by itself, then try again.";
             return;
         }
@@ -189,7 +202,7 @@ public final class LunarAccount {
         if (current == null || current.outfit == null || busy || !current.isEquipped(cosmeticId)) {
             return;
         }
-        if (socket == null && !demo) {
+        if (socket == null && !demo && !LocalUnlock.ENABLED) {
             status = "Lost the connection to Lunar; it reconnects by itself, then try again.";
             return;
         }
@@ -216,6 +229,15 @@ public final class LunarAccount {
             }
             return;
         }
+        if (LocalUnlock.ENABLED) {
+            // Kept on this client only: never sent to Lunar.
+            state = new State(current.owned, sent, next);
+            localEquipped = next;
+            LocalUnlock.setLunar(com.ootruffle.clientmetics.platform.Game.get().sessionId(), state.equipped);
+            CosmeticRenderer.preload(state.equipped);
+            status = working.replace("...", "") + LocalUnlock.NOTE;
+            return;
+        }
         busy = true;
         status = working;
         socket.updateOutfit(sent).whenComplete((res, error) -> {
@@ -240,6 +262,34 @@ public final class LunarAccount {
         });
     }
 
+    /** With local unlock on, the outfit picked here so far (raw cosmetics), or null if none yet. */
+    private static volatile List<byte[]> localEquipped;
+
+    /** Local unlock: keeps the outfit picked on this client over the one just read from Lunar. */
+    private static State withLocal(State loaded) {
+        if (!LocalUnlock.ENABLED) {
+            return loaded;
+        }
+        final List<byte[]> local = localEquipped;
+        final byte[] outfit = loaded.outfit != null ? loaded.outfit : emptyOutfit();
+        return new State(new ArrayList<>(loaded.owned), outfit, local != null ? local : loaded.equippedRaw);
+    }
+
+    private static byte[] emptyOutfit() {
+        return new ProtoWriter().string(2, "Local").toByteArray();
+    }
+
+    /** Adds every catalogue cosmetic to {@code owned} (local unlock). */
+    private static List<Integer> allOwned(Set<Integer> owned) {
+        final Catalog catalog = Catalog.get();
+        if (catalog != null) {
+            for (Catalog.Entry e : catalog.entries()) {
+                owned.add(e.id);
+            }
+        }
+        return new ArrayList<>(owned);
+    }
+
     private static State parseLogin(ProtoMessage res) {
         final long now = System.currentTimeMillis() / 1000;
         final Set<Integer> owned = new LinkedHashSet<>();
@@ -250,7 +300,9 @@ public final class LunarAccount {
             }
             owned.add((int) o.varint(1, 0));
         }
-        if (res.bool(7) && Catalog.get() != null) {
+        if (LocalUnlock.ENABLED) {
+            allOwned(owned);
+        } else if (res.bool(7) && Catalog.get() != null) {
             for (Catalog.Entry e : Catalog.get().entries()) {
                 owned.add(e.id); // has_all_cosmetics_flag
             }

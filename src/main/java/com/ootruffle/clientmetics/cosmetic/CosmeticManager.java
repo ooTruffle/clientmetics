@@ -72,6 +72,10 @@ public final class CosmeticManager {
 
     /** The player's equipped cosmetics, or an empty list if they aren't known to be on Lunar. */
     public static List<EquippedCosmetic> outfit(UUID uuid) {
+        final List<EquippedCosmetic> local = LocalUnlock.lunar(uuid);
+        if (local != null) {
+            return local;
+        }
         final List<EquippedCosmetic> outfit = OUTFITS.get(uuid);
         if (outfit != null) {
             return outfit;
