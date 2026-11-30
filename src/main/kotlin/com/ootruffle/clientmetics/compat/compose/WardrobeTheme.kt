@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -230,6 +231,16 @@ internal fun WardrobeTheme.surfaceOpacity(color: Color, percent: Float, defaultP
     val scaled = if (percent <= defaultPercent) a * percent / defaultPercent else a + (1f - a) * (percent - defaultPercent) / (100f - defaultPercent)
     return color.copy(alpha = scaled.coerceIn(0f, 1f))
 }
+
+/** OneConfig's PolyGlass window (frosted, tinted game behind it) for glass themes; nothing otherwise. */
+@Composable
+internal fun Modifier.windowGlass(theme: WardrobeTheme, appearance: Appearance, splitX: androidx.compose.ui.unit.Dp): Modifier =
+    if (theme.glass) with(OneConfigThemeBridge) { windowGlass(theme.backgroundShape, splitX, appearance.sidebarOpacity, appearance.pageOpacity) } else this
+
+/** The glass rim on cards for glass themes; nothing otherwise. */
+@Composable
+internal fun Modifier.cardGlass(theme: WardrobeTheme, shape: Shape): Modifier =
+    if (theme.glass) with(OneConfigThemeBridge) { cardGlass(shape) } else this
 
 /** How strong the accent glow is (none for themes OneConfig draws without it). */
 internal fun WardrobeTheme.glowAlpha(appearance: Appearance): Float =

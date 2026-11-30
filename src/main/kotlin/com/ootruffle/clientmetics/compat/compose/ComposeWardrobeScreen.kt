@@ -485,6 +485,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     } else Modifier,
                 )
                 .clip(theme.backgroundShape)
+                .windowGlass(theme, appearance, SidebarWidth)
                 .border(1.dp, theme.borderColor, theme.backgroundShape)
                 .drawBehind {
                     val sw = SidebarWidth.toPx()
@@ -706,6 +707,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
         val border = remember(theme.borderColor) { Brush.verticalGradient(listOf(theme.borderColor, theme.borderColor.copy(0f))) }
         Box(
             Modifier.fillMaxWidth().height(CardHeight)
+                .cardGlass(theme, shape)
                 .background(theme.modCardBackground, shape)
                 .border(1.dp, border, shape)
                 .onClick(interaction, !busy && source.canToggle()) { source.toggle(entry) }
@@ -816,7 +818,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
         val border = remember(theme.borderColor) { Brush.verticalGradient(listOf(theme.borderColor, theme.borderColor.copy(0f))) }
         Column(Modifier.width(RightColumn).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(CardGap)) {
             Box(
-                Modifier.fillMaxWidth().weight(1f).background(theme.modCardBackground, shape).border(1.dp, border, shape).clip(shape)
+                Modifier.fillMaxWidth().weight(1f).cardGlass(theme, shape).background(theme.modCardBackground, shape).border(1.dp, border, shape).clip(shape)
                     .pointerInput(Unit) {
                         detectDragGestures { change, drag ->
                             previewYaw += drag.x * 0.6f
@@ -836,7 +838,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 }
             }
             Column(
-                Modifier.fillMaxWidth().background(theme.modCardBackground, shape).border(1.dp, theme.borderColor, shape)
+                Modifier.fillMaxWidth().cardGlass(theme, shape).background(theme.modCardBackground, shape).border(1.dp, theme.borderColor, shape)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
