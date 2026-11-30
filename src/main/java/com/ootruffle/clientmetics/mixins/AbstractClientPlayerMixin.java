@@ -16,11 +16,16 @@ import org.spongepowered.asm.mixin.injection.At;
  * {@code clientmetics} namespace, which PolyPlus recognises as another mod's cape: it keeps it,
  * or replaces it with the PolyPlus cape when "Show over Clientmetics" is on.
  * <p>
+ * It must also run after Cera's hook (default priority 1000), which returns the player's OptiFine
+ * cape whenever they have one and ignores the value it was given: before Cera, our cloak was
+ * thrown away for anyone with an OptiFine cape. A player with no cloak still gets their OptiFine
+ * cape, since {@code original} is then Cera's result.
+ * <p>
  * In a wardrobe preview the player's own cape is noise, so no cape is reported at all when no cloak
  * cosmetic applies. Doing it here rather than in the cape layer covers every renderer: vanilla,
  * PolyPlus and cape mods (Wavey Capes and friends) all ask for this texture first.
  */
-@Mixin(value = AbstractClientPlayer.class, priority = 900)
+@Mixin(value = AbstractClientPlayer.class, priority = 1200)
 public abstract class AbstractClientPlayerMixin {
 
     @ModifyReturnValue(method = "getLocationCape", at = @At("RETURN"))
