@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Cape -->
+  <path d="M8.2 4 Q12 6.6 15.8 4 Q17.1 4 17.4 5.3 L20.2 18.2 Q16.1 21.6 12 19.2 Q7.9 21.6 3.8 18.2 L6.6 5.3 Q6.9 4 8.2 4 Z" stroke-width="2"/>
+  <!-- Sparkle -->
+  <path d="M12 9.2 Q12.55 12.55 15.9 13.1 Q12.55 13.65 12 17 Q11.45 13.65 8.1 13.1 Q11.45 12.55 12 9.2 Z" stroke-width="1.3"/>
+</svg>
