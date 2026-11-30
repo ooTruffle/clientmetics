@@ -22,8 +22,9 @@ import org.polyfrost.compose.text.Font
 
 /**
  * The wardrobe's colours and shapes, matching OneConfig's built-in themes (Polyfrosted and
- * Minecraft, dark and light). With OneConfig installed it follows OneConfig's active theme and
- * accent; without it, it uses OneConfig's defaults (Polyfrosted Dark with the blue accent).
+ * Minecraft, dark and light). With OneConfig installed it takes OneConfig's active theme (built-in
+ * or custom, see [OneConfigThemeBridge]) and accent; without it, it uses OneConfig's defaults
+ * (Polyfrosted Dark with the blue accent).
  */
 internal class WardrobeTheme(
     val name: String,
@@ -122,6 +123,9 @@ internal object WardrobeThemes {
 
     fun current(): WardrobeTheme {
         themeOverride?.let { return it }
+        // OneConfig's own theme object: exact colours, shapes and font, custom themes included.
+        OneConfigThemeBridge.active()?.let { return it }
+        // Fallback (older OneConfig, or its UI API failed): match the theme's name to a built-in palette.
         val name = OneConfigPrefs.value("activeTheme") as? String ?: return PolyfrostedDark
         all.firstOrNull { it.name.equals(name, true) }?.let { return it }
         // A custom OneConfig theme: get as close as the built-in ones allow.
