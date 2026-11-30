@@ -16,7 +16,7 @@ this mod is almost entirely sloped, pr's are accepted to clean up the code
   - cloaks replace the vanilla cape texture;
   - OBJ hats and bodywear attach to the head or body bone, using the `player` transforms from `hats.json` / `bodywear.json`;
   - GeckoLib items (pets, wings, suits, shoes, GeckoLib hats) render with GeckoLib's conventions and a built-in Molang interpreter that also loads Lunar's `functions.molang`.
-- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.1.4`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
+- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.1.5`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
 
 ## Essential cosmetics
 
@@ -183,10 +183,12 @@ Add `-Dclientmetics.unlockAll=true` to the game's JVM arguments to try on any co
 - Anything you equip, and any setting you change (Lunar's flags and hat height, Essential's side
   and variant), is only drawn on **your** client. Nothing is sent to Lunar, Dawn or Essential, so
   your real outfit is left alone and other players keep seeing that real outfit.
-- Your real outfit is still read as the starting point. If the account can't be reached (offline
+- Your real outfit is the starting point until you change something here. If the account can't be reached (offline
   or dev session, or Lunar not connected yet), Lunar and Dawn start from an empty outfit instead.
   Essential sends its catalogue over its own connection, so it still has to be connected.
-- The local outfit isn't saved: it's gone when the game closes. Colours picked for a cosmetic still
+- The local outfit is saved on this computer after every change, per Minecraft account, in
+  `config/clientmetics/local-unlock.json`, so it's back the next time you start the game with the
+  flag. Delete that file to go back to your real outfits. Colours picked for a cosmetic still
   go to the Clientmetics colour server, but other players only see a colour on a cosmetic their
   client says you're really wearing.
 
