@@ -51,6 +51,8 @@ public final class PreviewRenderer {
     private static final Framing WINGS = new Framing(0.62f, 1.05f, 215);
     private static final Framing FEET = new Framing(0.15f, 2.4f, 30);
     private static final Framing PET = new Framing(0.7f, 1.2f, 35);
+    /** A shoulder companion: the upper body, wide enough for whatever sits beside it. */
+    public static final Framing SHOULDER = new Framing(0.62f, 1.45f, 25);
 
     /** The rendered player (scaled 0.9375 by the player renderer) plus room for hats. */
     private static final float PLAYER_HEIGHT = 1.95f;
@@ -64,6 +66,8 @@ public final class PreviewRenderer {
     private static EssentialSnapshot essentialOverride;
     private static UUID overrideFor;
     private static boolean rendering;
+    /** This mod's own models (by {@link WardrobeSource.Item#key}) to draw instead of the config's, or null. */
+    private static java.util.Set<String> ownOverride;
 
     private PreviewRenderer() {}
 
@@ -90,6 +94,24 @@ public final class PreviewRenderer {
             return essentialOverride;
         }
         return EssentialCosmeticManager.outfit(uuid);
+    }
+
+    /** Whether to draw one of this mod's own models: a Clientmetics-tab preview's pick, else {@code configured}. */
+    public static boolean showsOwn(String key, boolean configured) {
+        final java.util.Set<String> o = ownOverride;
+        return o != null ? o.contains(key) : configured;
+    }
+
+    /** Draws {@code entity} wearing none of the accounts' cosmetics, only these of this mod's own models. */
+    public static void drawOwn(EntityLivingBase entity, java.util.Set<String> keys, Framing framing,
+                               int boxX, int boxY, int boxW, int boxH, float extraYaw) {
+        ownOverride = keys;
+        try {
+            draw(entity, Collections.<EquippedCosmetic>emptyList(), Collections.<String>emptyList(),
+                    framing, boxX, boxY, boxW, boxH, extraYaw);
+        } finally {
+            ownOverride = null;
+        }
     }
 
     /** Whether a preview with an outfit override is being drawn (armor shouldn't hide cosmetics in previews). */

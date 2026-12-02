@@ -33,7 +33,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.ScrollbarStyle
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -132,6 +138,9 @@ private val ShellHeight = 700.dp
 private val SidebarWidth = 264.dp
 private val PageGutter = 25.dp
 private val CardGap = 19.dp
+private val ScrollbarThickness = 5.dp
+/** Room kept on the grid's right for the scroll bar, so it never sits over the cards. */
+private val ScrollbarLane = 11.dp
 private val CardHeight = 160.dp
 private val CardFooter = 36.dp
 private val CardGlow = 50.dp
@@ -448,15 +457,18 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                                     modifier = Modifier.align(Alignment.Center),
                                 )
                             } else {
+                                val grid = rememberLazyGridState()
                                 LazyVerticalGrid(
                                     columns = GridCells.Fixed(4),
-                                    modifier = Modifier.fillMaxSize(),
+                                    state = grid,
+                                    modifier = Modifier.fillMaxSize().padding(end = ScrollbarLane),
                                     contentPadding = PaddingValues(bottom = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(CardGap),
                                     verticalArrangement = Arrangement.spacedBy(CardGap),
                                 ) {
                                     items(items, key = { it.key }) { e -> Card(view.source, e, view.busy) }
                                 }
+                                GridScrollbar(grid, Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 8.dp))
                             }
                         }
                         PreviewColumn(view)
@@ -464,6 +476,25 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 }
             }
         }
+    }
+
+    /** A thin draggable bar beside the cosmetics grid, hidden while everything fits. */
+    @Composable
+    private fun GridScrollbar(grid: LazyGridState, modifier: Modifier) {
+        if (!grid.canScrollForward && !grid.canScrollBackward) return
+        val theme = LocalTheme.current
+        VerticalScrollbar(
+            rememberScrollbarAdapter(grid),
+            modifier.width(ScrollbarThickness).pointerHoverIcon(PointerIcon.Hand),
+            style = ScrollbarStyle(
+                minimalHeight = 32.dp,
+                thickness = ScrollbarThickness,
+                shape = RoundedCornerShape(ScrollbarThickness / 2),
+                hoverDurationMillis = 150,
+                unhoverColor = theme.textColorSecondary.copy(alpha = .35f),
+                hoverColor = theme.textColorSecondary.copy(alpha = .75f),
+            ),
+        )
     }
 
     /**
@@ -529,7 +560,13 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     }
                     NavSection("Accounts") {
                         for (s in view.sources) {
-                            NavEntry(if (s === WardrobeSource.DAWN) "sun" else "moon", s.name(), s === view.source) { onSource(s) }
+                            NavEntry(
+                                when {
+                                    s === WardrobeSource.DAWN -> "sun"
+                                    s === WardrobeSource.CLIENTMETICS -> "star"
+                                    else -> "moon"
+                                },
+                                s.name(), s === view.source) { onSource(s) }
                         }
                     }
                     if (oneConfig) {
@@ -993,7 +1030,8 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
     }
 
     /** Whether equipped cosmetics of this source have a settings panel: Lunar's own settings, or a colour. */
-    private fun hasSettings(source: WardrobeSource): Boolean = source.hasSettings() || Config.get().recolours
+    private fun hasSettings(source: WardrobeSource): Boolean =
+        source !== WardrobeSource.CLIENTMETICS && (source.hasSettings() || Config.get().recolours)
 
     /**
      * The selected equipped cosmetic's settings: Lunar's own (saved to the account as they change)
