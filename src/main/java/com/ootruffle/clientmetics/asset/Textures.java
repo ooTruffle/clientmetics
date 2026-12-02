@@ -48,6 +48,11 @@ public final class Textures {
         /** Each frame's own duration in milliseconds (animated GIFs), or null for {@link #frameTimeTicks}. */
         final int[] frameMs;
         final long totalMs;
+        /**
+         * Stepped the way Lunar plays a {@code .mcmeta} animation: one frame forward each time it's
+         * drawn at least {@code frametime * 50} ms after the last step, rather than by the clock.
+         */
+        boolean lunarStepped;
 
         Decoded(BufferedImage[] frames, int frameTimeTicks) {
             this.frames = frames;
@@ -91,6 +96,9 @@ public final class Textures {
         final ResourceLocation[] frames;
         int uploaded;
         long lastUsed;
+        /** For {@link Decoded#lunarStepped}: the frame shown and when it last moved on. */
+        int frame;
+        long lastStep;
 
         Uploaded(String assetKind, String path, Decoded source) {
             this.assetKind = assetKind;
@@ -182,7 +190,17 @@ public final class Textures {
         if (up.uploaded < up.frames.length) {
             return up.frames[0];
         }
-        return up.frames[up.source.frameAt(Minecraft.getSystemTime())];
+        final long now = Minecraft.getSystemTime();
+        if (up.source.lunarStepped) {
+            // Lunar's CosmeticTexture: checked whenever it's bound, one step at most, and the timer
+            // restarts from the step, so each frame lasts at least frametime ticks (usually a bit more).
+            if (now - up.lastStep >= up.source.frameTimeTicks * 50L) {
+                up.frame = (up.frame + 1) % up.frames.length;
+                up.lastStep = now;
+            }
+            return up.frames[up.frame];
+        }
+        return up.frames[up.source.frameAt(now)];
     }
 
     /** Frees every uploaded texture. Render thread only. */
@@ -289,7 +307,9 @@ public final class Textures {
         if (colour >= 0) {
             Recolour.apply(out, colour);
         }
-        return new Decoded(out, frameTime);
+        final Decoded decoded = new Decoded(out, frameTime);
+        decoded.lunarStepped = animated && essentialFrame == null && out.length > 1;
+        return decoded;
     }
 
     /**
