@@ -47,12 +47,50 @@ public final class MaskedSkins {
     private static long lastSweep;
     private static boolean failureLogged;
 
+    /** While set, {@link #skinFor} hands back the skin unmasked (see {@link #unmaskedSkin}). */
+    private static boolean bypass;
+
     private MaskedSkins() {}
+
+    /** This player's skin without any cosmetic's mask applied. Render thread. */
+    public static ResourceLocation unmaskedSkin(AbstractClientPlayer player) {
+        bypass = true;
+        try {
+            return player.getLocationSkin();
+        } finally {
+            bypass = false;
+        }
+    }
+
+    /**
+     * Reads an uploaded texture back from GL as an image, or null if it isn't uploaded yet (it is
+     * loaded on the way). Works for any kind of texture. Render thread; keeps the bound texture.
+     */
+    static BufferedImage readBack(Minecraft mc, ResourceLocation location) {
+        final int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            mc.getTextureManager().bindTexture(location);
+            final int w = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+            final int h = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+            if (w <= 0 || h <= 0) {
+                return null;
+            }
+            final IntBuffer buffer = BufferUtils.createIntBuffer(w * h);
+            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, buffer);
+            final int[] pixels = new int[w * h];
+            buffer.get(pixels);
+            final BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+            image.setRGB(0, 0, w, h, pixels, 0, w);
+            return image;
+        } finally {
+            GlStateManager.bindTexture(previous);
+        }
+    }
 
     /** The skin to draw this player with: a masked copy of {@code original}, or {@code original} itself. */
     public static ResourceLocation skinFor(AbstractClientPlayer player, ResourceLocation original) {
         final Minecraft mc = Minecraft.getMinecraft();
-        if (original == null || mc == null || !mc.isCallingFromMinecraftThread()) {
+        if (bypass || original == null || mc == null || !mc.isCallingFromMinecraftThread()) {
             return original;
         }
         final long[] hidden = CosmeticRenderer.skinMask(player);
@@ -174,7 +212,7 @@ public final class MaskedSkins {
     }
 
     /** A skin texture that already holds its image: uploaded on first use, nothing to download. */
-    private static final class MaskedTexture extends ThreadDownloadImageData {
+    static final class MaskedTexture extends ThreadDownloadImageData {
 
         MaskedTexture(BufferedImage image) {
             super(null, null, null, null);

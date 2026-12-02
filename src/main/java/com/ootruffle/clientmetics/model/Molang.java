@@ -20,19 +20,42 @@ public final class Molang {
     /** Variable values for one evaluation; names are normalised ({@code q.x} and {@code query.x} are the same). */
     public static final class Scope {
         private final Map<String, Double> values = new HashMap<>();
+        /**
+         * Where {@code variable.*} values the cosmetic sets are kept between frames, or null. Molang
+         * variables belong to the cosmetic and persist (a pet eases between states with them); the
+         * {@code variable.*} values set up front ({@link #set}) stay per frame and shared.
+         */
+        private Map<String, Double> persistent;
 
         public Scope set(String name, double value) {
             values.put(normalise(name), value);
             return this;
         }
 
+        /** Keeps this cosmetic's {@code variable.*} values in {@code store} (null: in the scope, for this frame only). */
+        public void usePersistent(Map<String, Double> store) {
+            persistent = store;
+        }
+
         public double get(String name) {
-            final Double v = values.get(name);
+            Double v = values.get(name);
+            if (v == null && persistent != null) {
+                v = persistent.get(name);
+            }
             return v == null ? 0 : v;
         }
 
+        /** An assignment from Molang. */
+        void assign(String key, double value) {
+            if (persistent != null && key.startsWith("variable.") && !values.containsKey(key)) {
+                persistent.put(key, value);
+            } else {
+                values.put(key, value);
+            }
+        }
+
         public boolean has(String name) {
-            return values.containsKey(name);
+            return values.containsKey(name) || persistent != null && persistent.containsKey(name);
         }
 
         /** Clears temp variables between evaluations, as Molang does. */
@@ -253,7 +276,7 @@ public final class Molang {
                     final String key = normalise(name);
                     return s -> {
                         final double v = value.eval(s);
-                        s.values.put(key, v);
+                        s.assign(key, v);
                         return v;
                     };
                 }
