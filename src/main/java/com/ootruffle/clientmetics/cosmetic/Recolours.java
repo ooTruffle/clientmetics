@@ -121,6 +121,15 @@ public final class Recolours {
         return list != null && list.contains(extra);
     }
 
+    /**
+     * Whether this mod's own shoulder models (the ArkoSharks) are yours to wear: locked to the same
+     * grant as the bell collar, and to cosmetic colours being on (which is what fetches the grant).
+     */
+    public static boolean ownModelsUnlocked() {
+        final Config config = Config.get();
+        return config.enabled && config.recolours && granted(BELL_COLLAR);
+    }
+
     /** Sends what you wear (after a switch changed) on the next sync. */
     public static void wearChanged() {
         Config.save();

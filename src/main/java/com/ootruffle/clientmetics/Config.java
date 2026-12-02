@@ -51,6 +51,13 @@ public final class Config {
      * share yours (connects to the Clientmetics colour server with the game's own session).
      */
     public boolean recolours = true;
+    /**
+     * Wear the ArkoShark Plush / ArkoShark Tech shoulder models (the wardrobe's Clientmetics tab).
+     * Unlocked by the same colour-server grant as the bell collar; see
+     * {@link com.ootruffle.clientmetics.cosmetic.Recolours#ownModelsUnlocked}.
+     */
+    public boolean arkoShark;
+    public boolean arkoSharkTech;
     /** Wear the bell collar (only if the colour server has granted it to you; see {@link com.ootruffle.clientmetics.cosmetic.Recolours}). */
     public boolean bellCollar = true;
     /** Your bell collar jingles as it swings, for everyone who sees it. */

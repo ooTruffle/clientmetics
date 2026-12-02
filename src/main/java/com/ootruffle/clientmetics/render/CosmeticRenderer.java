@@ -343,6 +343,17 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
             essential = null;
         }
         // This mod's own cosmetic, whatever else they wear.
+        // The ArkoSharks: only on you, and only with the bell collar's grant (see the Clientmetics tab).
+        if (Minecraft.getMinecraft().thePlayer != null && com.ootruffle.clientmetics.cosmetic.Recolours.ownModelsUnlocked()
+                && player.getUniqueID().equals(Minecraft.getMinecraft().thePlayer.getUniqueID())
+                && (config.showOwn || PreviewRenderer.isRendering())) {
+            if (PreviewRenderer.showsOwn(WardrobeSource.ARKOSHARK_TECH, config.arkoSharkTech)) {
+                ArkoSharkTech.render(player, renderer.getMainModel(), scale);
+            }
+            if (PreviewRenderer.showsOwn(WardrobeSource.ARKOSHARK, config.arkoShark)) {
+                ArkoShark.render(player, renderer.getMainModel(), scale);
+            }
+        }
         BellCollar.render(player, renderer.getMainModel(), partialTicks);
         if (outfit.isEmpty() && (dawn == null || dawn.isEmpty()) && (essential == null || essential.equipped.isEmpty())) {
             return;

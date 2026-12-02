@@ -11,6 +11,7 @@ import com.ootruffle.clientmetics.cosmetic.EssentialAccount;
 import com.ootruffle.clientmetics.cosmetic.EssentialCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.EssentialSnapshot;
 import com.ootruffle.clientmetics.cosmetic.LunarAccount;
+import com.ootruffle.clientmetics.cosmetic.Recolours;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -66,6 +67,12 @@ public abstract class WardrobeSource {
     public static final WardrobeSource LUNAR = new Lunar();
     public static final WardrobeSource DAWN = new Dawn();
     public static final WardrobeSource ESSENTIAL = new Essential();
+    /** This mod's own models, unlocked with the bell collar. */
+    public static final WardrobeSource CLIENTMETICS = new Clientmetics();
+
+    /** Item keys of this mod's own models. */
+    public static final String ARKOSHARK = "clientmetics:arkoshark";
+    public static final String ARKOSHARK_TECH = "clientmetics:arkoshark_tech";
 
     private static WardrobeSource current = LUNAR;
 
@@ -97,6 +104,9 @@ public abstract class WardrobeSource {
         }
         if (ESSENTIAL.available()) {
             out.add(ESSENTIAL);
+        }
+        if (CLIENTMETICS.available()) {
+            out.add(CLIENTMETICS);
         }
         return out;
     }
@@ -401,6 +411,63 @@ public abstract class WardrobeSource {
         /** The live outfit, which also carries per-cosmetic settings the account state leaves out. */
         private static EssentialSnapshot selfSnapshot() {
             return EssentialCosmeticManager.outfit(EssentialCosmeticManager.selfId());
+        }
+    }
+
+    // ---- Clientmetics ----
+
+    /**
+     * This mod's own shoulder models (bundled, nothing to sign in to), switched on and off in the
+     * config. The tab is only there while {@link Recolours#ownModelsUnlocked}, the bell collar's grant.
+     */
+    private static final class Clientmetics extends WardrobeSource {
+        @Override public String name() { return "Clientmetics"; }
+        @Override public boolean available() { return Recolours.ownModelsUnlocked(); }
+        // Boxed small ints are cached, so the item lists are rebuilt only when a switch changes.
+        @Override protected Object state() {
+            final Config c = Config.get();
+            return (c.arkoShark ? 1 : 0) | (c.arkoSharkTech ? 2 : 0);
+        }
+        @Override public String status() { return ""; }
+        @Override public boolean busy() { return false; }
+        @Override public void refresh() {}
+        @Override public boolean hasSettings() { return false; }
+        @Override public int ownedCount() { return 2; }
+
+        @Override
+        public void toggle(Item item) {
+            final Config c = Config.get();
+            if (ARKOSHARK.equals(item.key)) {
+                c.arkoShark = !c.arkoShark;
+            } else if (ARKOSHARK_TECH.equals(item.key)) {
+                c.arkoSharkTech = !c.arkoSharkTech;
+            } else {
+                return;
+            }
+            Config.save();
+        }
+
+        @Override
+        protected void build(Object raw, List<Item> owned, List<Item> equipped) {
+            final Config c = Config.get();
+            final Item plush = new Item(ARKOSHARK, "ArkoShark Plush", "shoulder", c.arkoShark, true, -1, null);
+            final Item tech = new Item(ARKOSHARK_TECH, "ArkoShark Tech", "shoulder", c.arkoSharkTech, true, -1, null);
+            owned.add(plush);
+            owned.add(tech);
+            if (plush.equipped) equipped.add(plush);
+            if (tech.equipped) equipped.add(tech);
+        }
+
+        @Override
+        public void drawOutfit(EntityLivingBase entity, int x, int y, int w, int h, float yaw) {
+            final java.util.Set<String> on = new java.util.HashSet<>();
+            for (Item item : equipped()) on.add(item.key);
+            PreviewRenderer.drawOwn(entity, on, PreviewRenderer.FULL, x, y, w, h, yaw);
+        }
+
+        @Override
+        public void drawItem(EntityLivingBase entity, Item item, int x, int y, int w, int h) {
+            PreviewRenderer.drawOwn(entity, Collections.singleton(item.key), PreviewRenderer.SHOULDER, x, y, w, h, 0);
         }
     }
 
