@@ -39,6 +39,8 @@ public final class DevAutotest {
     private static final boolean UPDATER = DEV && "updater".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     /** {@code CLIENTMETICS_AUTOTEST=sneak}: Essential clothing standing and sneaking (see {@link SneakAutotest}). */
     private static final boolean SNEAK = DEV && "sneak".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
+    /** {@code CLIENTMETICS_AUTOTEST=minime}: Lunar's Mini Me balloon and hat (see {@link MiniMeAutotest}). */
+    private static final boolean MINIME = DEV && "minime".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     private static final boolean ESSENTIAL_COLOUR = DEV && "essential-colour".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     private static final String[][] DAWN_OUTFITS = {
             {"hat", "wing", "pet", "boot", "cape"},
@@ -69,6 +71,9 @@ public final class DevAutotest {
         }
         if (COLLAR) {
             CollarAutotest.tick();
+        }
+        if (MINIME) {
+            MiniMeAutotest.tick();
         }
         if (VELO) {
             VeloAutotest.tick();

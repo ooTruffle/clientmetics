@@ -649,16 +649,38 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
     private static void renderGeo(AbstractClientPlayer player, ModelPlayer model, GeoCosmetic geo,
                                   EquippedCosmetic cosmetic, Molang.Scope scope, float[] adjustment,
                                   java.util.Set<String> hiddenBones, String key, Part only) {
+        scope.usePersistent(VARIABLES.computeIfAbsent(player, p -> new java.util.HashMap<>())
+                .computeIfAbsent(key, k -> new java.util.HashMap<>()));
+        try {
+            drawGeo(player, model, geo, cosmetic, scope, adjustment, hiddenBones, key, only);
+        } finally {
+            scope.usePersistent(null);
+        }
+    }
+
+    /**
+     * Each player's cosmetics' Molang {@code variable.*} values, kept between frames as Lunar does
+     * (the shoulder Minime eases onto the shoulder with them), by cosmetic key. Render thread.
+     */
+    private static final java.util.Map<AbstractClientPlayer, java.util.Map<String, java.util.Map<String, Double>>> VARIABLES =
+            new java.util.WeakHashMap<>();
+
+    private static void drawGeo(AbstractClientPlayer player, ModelPlayer model, GeoCosmetic geo,
+                                EquippedCosmetic cosmetic, Molang.Scope scope, float[] adjustment,
+                                java.util.Set<String> hiddenBones, String key, Part only) {
         if (geo == null || geo.isEmptyModel()) {
             return; // Particle-only effects: nothing to draw, so don't upload their particle sheets.
         }
         if (cosmetic != null ? hiddenByArmor(player, geo.type, cosmetic) : hiddenByArmor(player, geo.hiddenByArmor)) {
             return;
         }
-        final ResourceLocation texture = Textures.get(geo.texturePath, Textures.Kind.MODEL,
+        ResourceLocation texture = Textures.get(geo.texturePath, Textures.Kind.MODEL,
                 Recolours.colour(player.getUniqueID(), key));
         if (texture == null) {
             return;
+        }
+        if (geo.miniMe) {
+            texture = MiniMeSkins.textureFor(player, texture);
         }
         geo.applyOptions(scope);
         final GeoAnimation animation = Config.get().animate ? geo.currentAnimation(scope) : null;
@@ -908,7 +930,10 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
                 .set("query.life_time", time)
                 .set("query.head_y_rotation", netHeadYaw)
                 .set("query.head_x_rotation", headPitch)
-                .set("query.body_y_rotation", bodyYaw)
+                // Relative to the body, like head_y_rotation: cosmetics are drawn in the body's own
+                // frame, where its yaw is already applied. Lunar's shoulder pets turn their root by
+                // -q.body_y_rotation, and an absolute yaw swung them around the wearer.
+                .set("query.body_y_rotation", 0)
                 .set("query.is_crouching", p.isSneaking() ? 1 : 0)
                 .set("query.is_sneaking", p.isSneaking() ? 1 : 0)
                 .set("query.is_running", p.isSprinting() ? 1 : 0)

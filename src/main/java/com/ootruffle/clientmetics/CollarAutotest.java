@@ -128,7 +128,7 @@ final class CollarAutotest {
      * {@code CLIENTMETICS_TEST_SKIN=<png>}: draws you with that skin (classic arms), to see how the
      * collar sits on a real skin rather than Steve.
      */
-    private static void useTestSkin(Minecraft mc) {
+    static void useTestSkin(Minecraft mc) {
         final String file = System.getenv("CLIENTMETICS_TEST_SKIN");
         if (file == null || file.isEmpty()) {
             return;

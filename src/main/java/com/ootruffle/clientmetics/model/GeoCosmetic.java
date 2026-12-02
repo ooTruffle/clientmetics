@@ -86,6 +86,12 @@ public final class GeoCosmetic {
     /** Essential: the outer-layer pixels it hides ({@link SkinCover.Mask#hidden}), for wide and slim arms, or null. */
     public volatile long[] skinMaskSteve;
     public volatile long[] skinMaskAlex;
+    /**
+     * Lunar {@code special_cosmetic_type: "minime"} (the Mini Me balloon and hat): the top-left 64x64
+     * of its texture is a skin layout, drawn with the wearer's own skin (see
+     * {@link com.ootruffle.clientmetics.render.MiniMeSkins}).
+     */
+    public volatile boolean miniMe;
 
     private GeoCosmetic(String type, String attachedBone, String texturePath, List<GeoModel> models, List<Molang.Expr> modelConditions,
                         Map<String, GeoAnimation> animations, List<State> states, Map<String, Double> options) {
@@ -192,11 +198,13 @@ public final class GeoCosmetic {
             }
         }
 
-        return new GeoCosmetic(
+        final GeoCosmetic geo = new GeoCosmetic(
                 gek.has("type") ? gek.get("type").getAsString() : "",
                 gek.has("attached_bone") ? gek.get("attached_bone").getAsString() : "NONE",
                 Catalog.stripNamespace(gek.get("texture").getAsString()),
                 models, modelConditions, animations, states, options);
+        geo.miniMe = "minime".equalsIgnoreCase(str(gek, "special_cosmetic_type"));
+        return geo;
     }
 
     private static GeoCosmetic loadDawn(String slug) throws Exception {
