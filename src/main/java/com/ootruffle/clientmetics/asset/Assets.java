@@ -33,30 +33,46 @@ public final class Assets {
         return t;
     });
 
-    private static final Map<String, CompletableFuture<Object>> CACHE = new ConcurrentHashMap<>();
+    private record Loaded(Object value, long retryAt) {}
+
+    private static final Map<String, CompletableFuture<Loaded>> CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Long> LAST_USED = new ConcurrentHashMap<>();
 
     private Assets() {}
 
     /** The value for {@code kind:key}, starting its load on first call; null while loading or if it failed. */
-    @SuppressWarnings("unchecked")
     public static <T> T get(String kind, String key, Loader<T> loader) {
+        return get(kind, key, loader, 0);
+    }
+
+    /** Retries I/O failures after a delay. A successful null result, such as a 404, is still cached. */
+    @SuppressWarnings("unchecked")
+    public static <T> T get(String kind, String key, Loader<T> loader, long retryMs) {
         final String id = kind + ":" + key;
-        LAST_USED.put(id, System.currentTimeMillis());
-        final CompletableFuture<Object> future = CACHE.computeIfAbsent(id, k ->
+        final long now = System.currentTimeMillis();
+        LAST_USED.put(id, now);
+        final CompletableFuture<Loaded> previous = retryMs > 0 ? CACHE.get(id) : null;
+        final Loaded loaded = previous == null ? null : previous.getNow(null);
+        if (loaded != null && loaded.retryAt() > 0 && loaded.retryAt() <= now) {
+            CACHE.remove(id, previous);
+        }
+        final CompletableFuture<Loaded> future = CACHE.computeIfAbsent(id, k ->
                 CompletableFuture.supplyAsync(() -> {
                     try {
                         final T value = loader.load(key);
                         if (Config.get().debug) {
                             Clientmetics.LOGGER.info("Loaded {} {}", kind, key);
                         }
-                        return value;
+                        return new Loaded(value, 0);
                     } catch (Exception e) {
                         Clientmetics.LOGGER.warn("Couldn't load {} {}: {}", kind, key, e.toString());
-                        return null;
+                        final long retryAt = retryMs > 0 && e instanceof java.io.IOException
+                                ? System.currentTimeMillis() + retryMs : 0;
+                        return new Loaded(null, retryAt);
                     }
                 }, EXECUTOR));
-        return future.isDone() ? (T) future.getNow(null) : null;
+        final Loaded result = future.getNow(null);
+        return result == null ? null : (T) result.value();
     }
 
     /** Forgets one entry, so the next {@link #get} loads it again. */
@@ -81,8 +97,8 @@ public final class Assets {
     public static int sweepPrefix(String prefix, long maxAgeMs, Consumer<Object> dispose) {
         final long cutoff = System.currentTimeMillis() - maxAgeMs;
         int dropped = 0;
-        for (Iterator<Map.Entry<String, CompletableFuture<Object>>> it = CACHE.entrySet().iterator(); it.hasNext(); ) {
-            final Map.Entry<String, CompletableFuture<Object>> e = it.next();
+        for (Iterator<Map.Entry<String, CompletableFuture<Loaded>>> it = CACHE.entrySet().iterator(); it.hasNext(); ) {
+            final Map.Entry<String, CompletableFuture<Loaded>> e = it.next();
             if (!e.getKey().startsWith(prefix) || !e.getValue().isDone()) {
                 continue;
             }
@@ -92,7 +108,8 @@ public final class Assets {
             }
             it.remove();
             LAST_USED.remove(e.getKey());
-            final Object value = e.getValue().getNow(null);
+            final Loaded loaded = e.getValue().getNow(null);
+            final Object value = loaded == null ? null : loaded.value();
             if (value != null && dispose != null) {
                 try {
                     dispose.accept(value);

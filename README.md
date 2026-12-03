@@ -64,9 +64,24 @@ With `velo` on (the default), the mod also shows Velo Client capes:
 
 Not supported for Velo: wings, auras and wear slots (Velo's 1.8.9 build doesn't draw them either, and the online list doesn't carry them), the Velo / Velo Plus badges (they're a client indicator, not a cosmetic), and a wardrobe tab (equipping in Velo is reported through its signed-in heartbeat, which would make this mod pose as Velo).
 
+## LabyMod cosmetics
+
+Turn on **LabyMod Cosmetics** in the Clientmetics settings, or set `"labymod": true` in
+`config/clientmetics/config.json`. It's off by default and turns itself off when LabyMod is detected.
+
+- Clientmetics looks up nearby players by their Minecraft UUID on LabyMod's unofficial CDN. Capes are
+  shown only when the outfit says they're equipped. Outfit lookups refresh every five minutes and
+  reset on joining a world.
+- Supported models include hats, face items, backpacks, wings, lanyards, cloaks and cloak overlays,
+  model-based auras and underglows, and pets. Bedrock clips and sprite sheets play when animations
+  are enabled. Public textures and models are fetched without a LabyMod login.
+- Walking pets render alongside the player. Pets that only use a Minecraft skin use the configured
+  skin online and a built-in skin with the offline fixture. Pets that combine a Minecraft skin and a
+  Laby texture, particle emitters, and emotes still need their own rendering support.
+
 ## Cosmetic colours
 
-Clientmetics users can pick a colour for any cosmetic they're wearing (Lunar, Dawn or Essential),
+Clientmetics users can pick a colour for supported Lunar, Dawn, Essential and LabyMod cosmetics they're wearing,
 and other Clientmetics users see it. In the wardrobe, open an equipped cosmetic's settings (the cog on
 its card, or its row in the Equipped list) and click or drag on the hue bar, or pick a preset; the
 refresh button puts its own colours back.
@@ -76,11 +91,12 @@ refresh button puts its own colours back.
   colours by UUID. While you're on a server the mod sends your colours after a change and looks up
   the players around you every 30 seconds (sooner when new players appear). Only players whose mod is
   running are answered for.
-- **Never unlocks anything.** A colour only changes how a cosmetic is drawn when Lunar, Dawn or
-  Essential say that player is wearing it. Players without Clientmetics see the original colours.
+- A colour applies only to an equipped cosmetic. Players without Clientmetics see the original colours.
 - **How it's recoloured:** coloured textures have their hues turned so the main colour becomes the
   one picked (other colours turn with it; greys, blacks and whites stay). Mostly grey textures are
   tinted instead. White greys a coloured item out.
+- LabyMod models with RGB options use the chosen colour for their primary colour layer and keep
+  their other LabyMod colours.
 - Your colours are kept in `config/clientmetics/colours.json` (at most 64). Turn the whole thing off
   with `recolours` (**Cosmetic Colours** on the Clientmetics page). `-Dclientmetics.server=<url>`
   points the mod at another copy of the server.
@@ -120,6 +136,16 @@ With `dawn` on, the wardrobe's header has a **Lunar / Dawn** switch, and `/dawnw
 - Emotes and trims aren't listed: they aren't equipped through slots.
 - Cosmetics with only an AVIF texture show "No preview" but can still be equipped.
 - Dawn items have no per-item settings, so the settings panel is Lunar-only.
+
+### LabyMod
+
+With **LabyMod Cosmetics** on, opening the wardrobe automatically signs in to LabyConnect
+using your Minecraft session. Open it with `/labywardrobe` or `/clientmetics wardrobe labymod`. The tab
+shows your owned cosmetics. Click a card to equip or remove it on your Laby account. Refresh reloads
+your inventory. If sign-in fails, the tab can still show your public equipped outfit.
+
+The wardrobe reads and changes inventory over LabyConnect and closes the connection with the screen.
+Minecraft's access token goes to Mojang through the normal session join.
 
 ### Essential
 
@@ -184,11 +210,11 @@ already owns, except in local unlock mode below, which changes nothing on any ac
 
 Add `-Dclientmetics.unlockAll=true` to the game's JVM arguments to try on any cosmetic:
 
-- The Lunar, Dawn and Essential tabs list every cosmetic in that client's catalogue, owned or not.
+- The Lunar, Dawn, Essential and LabyMod tabs list their full catalogues. LabyMod cards with previews can be equipped.
 - Anything you equip, and any setting you change (Lunar's flags and hat height, Essential's side
-  and variant), is only drawn on **your** client. Nothing is sent to Lunar, Dawn or Essential, so
+  and variant), is only drawn on **your** client. Outfit changes stay on this computer, so
   your real outfit is left alone and other players keep seeing that real outfit.
-- Your real outfit is the starting point until you change something here. If the account can't be reached (offline
+- Lunar, Dawn and Essential can start from your account outfit. If the account can't be reached (offline
   or dev session, or Lunar not connected yet), Lunar and Dawn start from an empty outfit instead.
   Essential sends its catalogue over its own connection, so it still has to be connected.
 - The local outfit is saved on this computer after every change, per Minecraft account, in
@@ -247,6 +273,34 @@ Dev runs always load PolyCompose, and leave OneConfig out unless asked for:
 ```
 ./gradlew runClient -Pclientmetics.devOneConfig=true
 ```
+
+### Testing the LabyMod catalog
+
+Launch with `-Dclientmetics.unlockAll=true` and open `/labywardrobe` to browse the entire catalog
+in a regular client. Click a previewable item to equip or unequip it on your own character. The outfit
+is saved in the local unlock file and the wardrobe uses public Laby assets. Keep **Show My Own Cosmetics**
+enabled to see the outfit in the world.
+Enable **Pets, Wings, Suits and Shoes** for pets, auras and underglows, and **Cloaks** for cloaks.
+
+#### Offline fixture
+
+Prepare the full catalog and one model and texture sample for each supported category once while online.
+The fixture stays on disk outside the mod jar. Add `--all-assets` to cache every supported default
+preview that the CDN serves, including entries beyond the curated samples.
+
+```powershell
+python tools/prepare_labymod_fixture.py build/labymod-offline-catalog
+$env:CLIENTMETICS_LABY_CATALOG = (Resolve-Path build/labymod-offline-catalog).Path
+.\gradlew.bat --offline runClient
+```
+
+For a regular client using the Java flag, put the fixture in `config/clientmetics/labymod-fixture`
+inside the Minecraft instance, or set `CLIENTMETICS_LABY_CATALOG` to its absolute path.
+
+In a test world, open the wardrobe. **Cached previews** shows the prepared models and **All** shows
+the whole catalog, including unsupported categories and entries without cached assets. Click a cached
+card to inspect it in the rotating preview or equip it locally when the Java flag is enabled. The
+fixture supplies LabyMod assets, and the other enabled wardrobe tabs load as usual.
 
 `CLIENTMETICS_AUTOTEST=1` makes a dev run open a test world, fill the wardrobe with sample cosmetics cached on disk, save screenshots to `run/screenshots/` and quit. `CLIENTMETICS_AUTOTEST=dawn` does the same with Dawn outfits from a local Dawn install, ending with the Dawn wardrobe filled with demo data and, with OneConfig, a screenshot of OneConfig's own menu to compare against. With `CLIENTMETICS_AUTOTEST_THEME` (such as `Minecraft Light`) and/or `CLIENTMETICS_AUTOTEST_ACCENT` (hex RGB), the dawn run switches the wardrobe's theme and accent first and puts them back before quitting. With `-Pclientmetics.devCompat=true`, a dev run also loads the Feminine Gender Mod and 3D Skin Layers (jars in `libs/devcompat`, with fabric-language-kotlin) and the OSL modules they need; the Essential autotest then sets the dev player to female and checks a bare outfit, a hoodie and a skirt next to them (`clientmetics-essential-compat-*` screenshots).
 

@@ -1,6 +1,7 @@
 package com.ootruffle.clientmetics.render;
 
 import com.ootruffle.clientmetics.asset.Catalog;
+import com.ootruffle.clientmetics.asset.LabyModCatalog;
 import com.ootruffle.clientmetics.cosmetic.CosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.DawnCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.DawnCosmeticSnapshot;
@@ -51,6 +52,9 @@ public final class PreviewRenderer {
     private static final Framing WINGS = new Framing(0.62f, 1.05f, 215);
     private static final Framing FEET = new Framing(0.15f, 2.4f, 30);
     private static final Framing PET = new Framing(0.7f, 1.2f, 35);
+    private static final Framing GROUND_PET = new Framing(0.34f, 0.8f, 15);
+    private static final Framing AURA = new Framing(0.52f, 0.67f, 25);
+    private static final Framing UNDERGLOW = new Framing(0.27f, 0.8f, 30);
     /** A shoulder companion: the upper body, wide enough for whatever sits beside it. */
     public static final Framing SHOULDER = new Framing(0.62f, 1.45f, 25);
 
@@ -65,6 +69,8 @@ public final class PreviewRenderer {
     private static Collection<String> dawnOverride;
     private static EssentialSnapshot essentialOverride;
     private static UUID overrideFor;
+    record LabyModPreview(List<LabyModCatalog.Item> models, String cape) {}
+    private static LabyModPreview labymodOverride;
     private static boolean rendering;
     /** This mod's own models (by {@link WardrobeSource.Item#key}) to draw instead of the config's, or null. */
     private static java.util.Set<String> ownOverride;
@@ -90,6 +96,9 @@ public final class PreviewRenderer {
 
     /** The Essential outfit to draw for this player, or null if they aren't known to be on Essential. */
     public static EssentialSnapshot essentialOutfitFor(UUID uuid) {
+        if (labyModPreview(uuid) != null) {
+            return null;
+        }
         if (essentialOverride != null && uuid != null && uuid.equals(overrideFor)) {
             return essentialOverride;
         }
@@ -121,6 +130,34 @@ public final class PreviewRenderer {
     /** Whether any wardrobe preview is being drawn right now (nametags are hidden then). */
     public static boolean isRendering() {
         return rendering;
+    }
+
+    static LabyModPreview labyModPreview(UUID uuid) {
+        return uuid != null && uuid.equals(overrideFor) ? labymodOverride : null;
+    }
+
+    static void drawLabyMod(EntityLivingBase entity, LabyModPreview outfit, Framing framing,
+                            int x, int y, int w, int h, float yaw) {
+        labymodOverride = outfit;
+        ownOverride = Collections.emptySet();
+        try {
+            draw(entity, Collections.emptyList(), framing, x, y, w, h, yaw);
+        } finally {
+            labymodOverride = null;
+            ownOverride = null;
+        }
+    }
+
+    static Framing framingForLabyMod(String category, LabyModCatalog.Item model) {
+        return switch (category) {
+            case "CLOAK", "BACK", "BODY", "BODYWEAR" -> BACK;
+            case "WING" -> WINGS;
+            case "LANYARD" -> TORSO;
+            case "PETS" -> model != null && model.pet() == LabyModCatalog.PetPlacement.GROUND ? GROUND_PET : SHOULDER;
+            case "AURA", "AURAS" -> AURA;
+            case "UNDERGLOW" -> UNDERGLOW;
+            default -> model != null && "HEAD".equals(model.attachment()) ? HEAD : FULL;
+        };
     }
 
     /** The framing that shows this kind of Dawn cosmetic best ({@code DawnCatalog.Entry.type}). */

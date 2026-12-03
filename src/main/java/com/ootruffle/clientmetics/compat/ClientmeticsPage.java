@@ -23,7 +23,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
 
     static final ClientmeticsPage INSTANCE = new ClientmeticsPage();
 
-    @Switch(title = "Enabled", description = "Master switch: connect and show cosmetics at all (Lunar, Dawn, Essential and Velo).", subcategory = "General")
+    @Switch(title = "Enabled", description = "Master switch: connect and show cosmetics at all (Lunar, Dawn, Essential, Velo and LabyMod).", subcategory = "General")
     public boolean enabled = true;
 
     @Button(title = "Wardrobe", description = "Equip the Lunar, Dawn and Essential cosmetics your accounts own.", text = "Open", subcategory = "General")
@@ -48,6 +48,10 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
             subcategory = "General")
     public boolean velo = true;
 
+    @Switch(title = "LabyMod Cosmetics", description = "Look up nearby players by Minecraft UUID on LabyMod's CDN to show their equipped capes and cosmetics. Opening the wardrobe signs in to Laby with your Minecraft session to manage your items.",
+            subcategory = "General")
+    public boolean labymod = false;
+
     @Switch(title = "Cosmetic Colours", description = "Show the colours other Clientmetics users picked for their cosmetics, and share yours (pick them in the wardrobe). Uses the Clientmetics colour server.",
             subcategory = "General")
     public boolean recolours = true;
@@ -68,7 +72,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     @Switch(title = "Bodywear and Backpacks", subcategory = "Cosmetic Types")
     public boolean showBodywear = true;
 
-    @Switch(title = "Pets, Wings, Suits and Shoes", description = "Lunar's animated (GeckoLib) cosmetics.", subcategory = "Cosmetic Types")
+    @Switch(title = "Pets, Wings, Suits and Shoes", description = "Also controls LabyMod auras and underglows.", subcategory = "Cosmetic Types")
     public boolean showGeckolib = true;
 
     @Switch(title = "Animations", subcategory = "Cosmetic Types")
@@ -139,6 +143,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
                 || c.dawn != INSTANCE.dawn
                 || c.essential != INSTANCE.essential
                 || c.velo != INSTANCE.velo
+                || c.labymod != INSTANCE.labymod
                 || c.recolours != INSTANCE.recolours
                 || c.maxPlayers != INSTANCE.maxPlayers
                 || c.bellVolume != INSTANCE.bellVolume
@@ -159,6 +164,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         c.dawn = INSTANCE.dawn;
         c.essential = INSTANCE.essential;
         c.velo = INSTANCE.velo;
+        c.labymod = INSTANCE.labymod;
         c.recolours = INSTANCE.recolours;
         c.maxPlayers = INSTANCE.maxPlayers;
         c.bellVolume = INSTANCE.bellVolume;
@@ -198,6 +204,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         dawn = c.dawn;
         essential = c.essential;
         velo = c.velo;
+        labymod = c.labymod;
         recolours = c.recolours;
         maxPlayers = c.maxPlayers;
         bellVolume = c.bellVolume;

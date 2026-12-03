@@ -10,9 +10,11 @@ import com.ootruffle.clientmetics.asset.DawnCatalog;
 import com.ootruffle.clientmetics.asset.DawnFiles;
 import com.ootruffle.clientmetics.asset.EssentialCatalog;
 import com.ootruffle.clientmetics.asset.EssentialFiles;
+import com.ootruffle.clientmetics.asset.LabyModCatalog;
 import com.ootruffle.clientmetics.asset.Textures;
 import com.ootruffle.clientmetics.cosmetic.EquippedCosmetic;
 import com.ootruffle.clientmetics.cosmetic.EssentialSnapshot;
+import com.ootruffle.clientmetics.cosmetic.LabyModCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.Recolours;
 import com.ootruffle.clientmetics.model.GeoAnimation;
 import com.ootruffle.clientmetics.model.GeoCosmetic;
@@ -354,8 +356,14 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
                 ArkoShark.render(player, renderer.getMainModel(), scale);
             }
         }
-        BellCollar.render(player, renderer.getMainModel(), partialTicks);
-        if (outfit.isEmpty() && (dawn == null || dawn.isEmpty()) && (essential == null || essential.equipped.isEmpty())) {
+        final var labymodPreview = PreviewRenderer.labyModPreview(player.getUniqueID());
+        if (labymodPreview == null) {
+            BellCollar.render(player, renderer.getMainModel(), partialTicks);
+        }
+        final List<LabyModCatalog.Item> labymod = labymodPreview != null ? labymodPreview.models()
+                : PreviewRenderer.isRendering() ? List.of() : LabyModCosmeticManager.models(player.getUniqueID());
+        if (outfit.isEmpty() && (dawn == null || dawn.isEmpty())
+                && (essential == null || essential.equipped.isEmpty()) && labymod.isEmpty()) {
             return;
         }
         final ModelPlayer model = renderer.getMainModel();
@@ -418,6 +426,12 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
                 GlStateManager.doPolygonOffset(0.0F, 0.0F);
                 GlStateManager.disablePolygonOffset();
             }
+        }
+        if (!labymod.isEmpty()) {
+            if (scope == null) {
+                scope = scope(player, limbSwing, limbSwingAmount, partialTicks, netHeadYaw, headPitch);
+            }
+            LabyModRenderer.render(labymod, player, model, scope, partialTicks, labymodPreview != null);
         }
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.disableBlend();

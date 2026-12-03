@@ -28,10 +28,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * Colours Clientmetics users pick for the cosmetics they wear, shared through the Clientmetics
  * recolour server ({@link RecolourApi}) so every Clientmetics user sees them.
  * <p>
- * A cosmetic is named by its key: {@code lunar:<id>}, {@code dawn:<slug>} or {@code essential:<id>}
- * (the wardrobe's item keys). A colour only changes how a cosmetic is drawn: the renderers look one
- * up for each cosmetic Lunar, Dawn or Essential say the player is wearing, so it never shows
- * anything by itself.
+ * A cosmetic is named by its shared colour key. The renderers look up colours for cosmetics
+ * a player is wearing, so a colour never equips anything by itself.
  * <p>
  * Your own colours are kept in {@code config/clientmetics/colours.json}, and sent on the first sync
  * and after every change. While on a server the players around you are looked up as they appear,
@@ -86,6 +84,10 @@ public final class Recolours {
     private static volatile String status = "";
 
     private Recolours() {}
+
+    public static String labyModKey(int catalogId) {
+        return "labymod:" + catalogId;
+    }
 
     /** The colour (RGB) this player picked for this cosmetic, or -1 for its own colours. Any thread. */
     public static int colour(UUID uuid, String key) {

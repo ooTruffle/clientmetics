@@ -8,6 +8,7 @@ import com.ootruffle.clientmetics.asset.DawnFiles;
 import com.ootruffle.clientmetics.asset.EssentialCatalog;
 import com.ootruffle.clientmetics.asset.Textures;
 import com.ootruffle.clientmetics.cosmetic.EquippedCosmetic;
+import com.ootruffle.clientmetics.cosmetic.LabyModCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.EssentialSnapshot;
 import com.ootruffle.clientmetics.cosmetic.Recolours;
 import com.ootruffle.clientmetics.cosmetic.VeloCosmeticManager;
@@ -33,7 +34,16 @@ public final class Cloaks {
     public static ResourceLocation capeFor(UUID uuid) {
         final Config config = Config.get();
         final Catalog catalog = Catalog.get();
-        if (!config.enabled || !config.showCloaks || uuid == null) {
+        if (!config.enabled || uuid == null) {
+            return null;
+        }
+        final var preview = PreviewRenderer.labyModPreview(uuid);
+        if (preview != null) {
+            return preview.cape() == null || preview.models().stream().anyMatch(LabyModRenderer::hasRenderableCape)
+                    ? null : Textures.get(preview.cape(), Textures.Kind.CLOAK,
+                            Recolours.colour(uuid, Recolours.labyModKey(0)));
+        }
+        if (!config.showCloaks) {
             return null;
         }
         if (catalog != null && config.lunarOn()) {
@@ -62,7 +72,16 @@ public final class Cloaks {
         }
         // Velo capes: not while a wardrobe preview overrides the outfit (Velo has no wardrobe here).
         final String velo = config.veloOn() && !PreviewRenderer.isPreviewing() ? VeloCosmeticManager.cape(uuid) : null;
-        return velo == null ? null : Textures.get(velo, Textures.Kind.CLOAK);
+        if (velo != null) {
+            return Textures.get(velo, Textures.Kind.CLOAK);
+        }
+        final String labymod = PreviewRenderer.isRendering() || hasLabyModelCape(uuid) ? null : LabyModCosmeticManager.cape(uuid);
+        return labymod == null ? null : Textures.get(labymod, Textures.Kind.CLOAK,
+                Recolours.colour(uuid, Recolours.labyModKey(0)));
+    }
+
+    private static boolean hasLabyModelCape(UUID uuid) {
+        return LabyModCosmeticManager.models(uuid).stream().anyMatch(LabyModRenderer::hasRenderableCape);
     }
 
     /** The equipped Essential CAPE-slot cosmetic (which may be a Minecraft cape or "Cape Disabled"), or null. */
@@ -109,7 +128,13 @@ public final class Cloaks {
      */
     public static boolean hidesVanillaCape(UUID uuid) {
         final Config config = Config.get();
-        if (!config.enabled || !config.showCloaks || !config.essentialOn() || uuid == null) {
+        if (!config.enabled || !config.showCloaks || uuid == null) {
+            return false;
+        }
+        if (!PreviewRenderer.isRendering() && hasLabyModelCape(uuid)) {
+            return true;
+        }
+        if (!config.essentialOn()) {
             return false;
         }
         final EssentialCatalog.Entry entry = essentialCape(PreviewRenderer.essentialOutfitFor(uuid));

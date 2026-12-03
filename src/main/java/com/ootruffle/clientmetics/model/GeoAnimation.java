@@ -161,6 +161,11 @@ public final class GeoAnimation {
         return true;
     }
 
+    /** Cycle a clip that the provider normally requeues after it finishes. */
+    public boolean poseRepeating(String bone, double time, Molang.Scope scope, Pose pose) {
+        return pose(bone, length > 0 ? time % length : time, scope, pose);
+    }
+
     private static Channel channel(JsonElement e, double def) {
         if (e == null || e.isJsonNull()) {
             return null;

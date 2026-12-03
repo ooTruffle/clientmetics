@@ -3,6 +3,7 @@ package com.ootruffle.clientmetics.asset;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
 import com.ootruffle.clientmetics.model.GeoCosmetic;
+import com.ootruffle.clientmetics.model.LabyModModel;
 import com.ootruffle.clientmetics.model.ObjModel;
 
 /**
@@ -47,7 +48,10 @@ public final class MemoryJanitor {
                 + Assets.sweepPrefix("texture-" + Textures.Kind.MODEL + "#", decodedAge, null)
                 + Assets.sweepPrefix("texture-" + Textures.Kind.CLOAK + "#", decodedAge, null);
         final int models = Assets.sweep("obj", modelAge, v -> ((ObjModel) v).delete())
-                + Assets.sweep("geo", modelAge, v -> ((GeoCosmetic) v).delete());
+                + Assets.sweep("geo", modelAge, v -> ((GeoCosmetic) v).delete())
+                + Assets.sweep("labymod-model", modelAge, v -> ((LabyModModel) v).geometry().delete());
+        Assets.sweep("labymod-animation", modelAge, null);
+        Assets.sweep("labymod-skin", modelAge, null);
         if (Config.get().debug && textures + decoded + models > 0) {
             Clientmetics.LOGGER.info("Freed {} textures, {} decoded images and {} models; {} texture frames and {} models left",
                     textures, decoded, models, Textures.uploadedFrames(), Assets.count("obj") + Assets.count("geo"));

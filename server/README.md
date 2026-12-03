@@ -44,13 +44,14 @@ The mod uses `https://clientmetics.fluffykiwi.net` (`RecolourApi.DEFAULT_URL`); 
 | `POST /v1/leave` (Bearer token) | `{}` | `{}` |
 | `GET /health` | | `{ ok: true }` |
 
-A key names a cosmetic: `lunar:<id>`, `dawn:<slug>` or `essential:<id>`. When `colours` is sent
+A key names a cosmetic, for example `lunar:<id>`, `dawn:<slug>`, `essential:<id>` or
+`labymod:<catalogue-id>`. When `colours` is sent
 it replaces all of the caller's colours (`{}` clears them); the mod sends it only after a change
 and on its first sync. Keys or colours in the wrong shape are dropped.
 
 Only players whose mod synced in the last 90 seconds are answered for, so someone who stops
 using the mod stops showing colours. A colour does nothing on its own: the mod only applies it to
-a cosmetic that Lunar, Dawn or Essential say the player is wearing.
+a cosmetic the player is wearing.
 
 A sync refreshes your presence for 90 seconds. The mod syncs at most every 5 seconds (when new
 players come into range) and at least every 30 while you're on a server, and leaves when you

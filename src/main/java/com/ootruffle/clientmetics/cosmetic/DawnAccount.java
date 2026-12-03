@@ -170,7 +170,7 @@ public final class DawnAccount {
         if (LocalUnlock.ENABLED) {
             // Kept on this client only: never sent to Dawn.
             state = new State(current.owned, next);
-            final UUID self = com.ootruffle.clientmetics.platform.Game.get().sessionId();
+            final UUID self = LocalUnlock.accountId();
             LocalUnlock.setDawn(self, next); // Saved to disk.
             final DawnCosmeticSnapshot snapshot = LocalUnlock.dawn(self);
             if (snapshot != null) {
@@ -249,7 +249,7 @@ public final class DawnAccount {
                 }
             }
         }
-        final Map<String, String> local = LocalUnlock.dawnSlots(com.ootruffle.clientmetics.platform.Game.get().sessionId());
+        final Map<String, String> local = LocalUnlock.dawnSlots(LocalUnlock.accountId());
         return new State(new ArrayList<>(all), local != null ? local : loadedSlots);
     }
 

@@ -100,6 +100,7 @@ import com.ootruffle.clientmetics.Config
 import com.ootruffle.clientmetics.render.PreviewRenderer
 import com.ootruffle.clientmetics.compat.HostClients
 import com.ootruffle.clientmetics.render.WardrobeDev
+import com.ootruffle.clientmetics.asset.LabyModFiles
 import com.ootruffle.clientmetics.render.WardrobeSource
 import kotlinx.coroutines.delay
 import net.minecraft.client.Minecraft
@@ -154,6 +155,7 @@ private val GlowAlphas = floatArrayOf(.95f, .77f, .42f, .25f, .13f, .055f, .018f
 
 /** The equipped-only chip's key in the filter (categories are plain names). */
 private const val EQUIPPED = "\u0000equipped"
+private const val CACHED = "\u0000cached"
 
 /**
  * The wardrobe in OneConfig's style, drawn with PolyCompose (used when PolyCompose is installed;
@@ -190,7 +192,11 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
     private var lastFrame = 0L
 
     init {
-        WardrobeSource.current().ensureLoaded()
+        val selectedSource = WardrobeSource.current()
+        selectedSource.ensureLoaded()
+        if (selectedSource !== WardrobeSource.LABYMOD && WardrobeSource.LABYMOD.available()) {
+            WardrobeSource.LABYMOD.ensureLoaded()
+        }
     }
 
     private val openedAt = System.currentTimeMillis()
@@ -288,6 +294,8 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
 
     override fun onGuiClosed() {
         super.onGuiClosed()
+        WardrobeSource.LABYMOD.onWardrobeClosed()
+        WardrobeSource.LABYMOD_CATALOG.onWardrobeClosed()
         for (t in thumbs.values) t.target?.dispose()
         thumbs.clear()
     }
@@ -397,13 +405,17 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 source.owned(), source.equipped(), if (source === WardrobeSource.LUNAR) LunarAccount.state() else null,
             )
         }
-        var filter by remember { mutableStateOf<String?>(null) }
+        val testCatalog = view.source === WardrobeSource.LABYMOD_CATALOG
+        val offlineCatalog = testCatalog && LabyModFiles.offlineCatalog()
+        var filter by remember(offlineCatalog) { mutableStateOf<String?>(if (offlineCatalog) CACHED else null) }
         val search = rememberTextFieldState()
         val query = search.text.toString()
 
+        val readOnly = !view.source.canToggle()
         val categories = view.owned.groupingBy { it.category }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
         val items = view.owned
-            .filter { filter == null || (filter == EQUIPPED && it.equipped) || it.category == filter }
+            .filter { filter == null || (filter == EQUIPPED && it.equipped)
+                || (filter == CACHED && it.drawable) || it.category == filter }
             .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
             .sortedWith(compareBy({ !it.equipped }, { it.name.lowercase() }))
 
@@ -421,7 +433,13 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     Modifier.weight(1f).fillMaxHeight().padding(vertical = 19.dp),
                     verticalArrangement = Arrangement.spacedBy(19.dp),
                 ) {
-                    Header(if (view.sources.isEmpty()) "" else "${view.source.name()} account", search, Modifier.padding(horizontal = PageGutter))
+                    val subtitle = when {
+                        view.sources.isEmpty() -> ""
+                        testCatalog -> view.source.name()
+                        readOnly -> "${view.source.name()} outfit"
+                        else -> "${view.source.name()} account"
+                    }
+                    Header(subtitle, search, Modifier.padding(horizontal = PageGutter))
                     Row(
                         Modifier.padding(horizontal = PageGutter).horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -429,7 +447,8 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                         // Like OneConfig's mod categories: clicking the selected chip goes back to All.
                         val pick = { key: String? -> filter = if (filter == key) null else key }
                         Chip("All", filter == null, onClick = { filter = null })
-                        Chip("Equipped", filter == EQUIPPED, onClick = { pick(EQUIPPED) }, icon = "star")
+                        if (offlineCatalog) Chip("Cached previews", filter == CACHED, onClick = { pick(CACHED) })
+                        if (!readOnly) Chip("Equipped", filter == EQUIPPED, onClick = { pick(EQUIPPED) }, icon = "star")
                         for (category in categories) {
                             Chip(WardrobeSource.pretty(category), filter == category, onClick = { pick(category) })
                         }
@@ -444,13 +463,14 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                                     when {
                                         !com.ootruffle.clientmetics.Config.get().enabled ->
                                             "Clientmetics is turned off. Turn \"Enabled\" on in the Clientmetics settings."
-                                        view.sources.isEmpty() && (HostClients.lunar() || HostClients.dawn() || HostClients.essential()) ->
+                                        view.sources.isEmpty() && (HostClients.lunar() || HostClients.dawn() || HostClients.essential() || HostClients.labymod()) ->
                                             "Nothing to show: the cosmetics that are on here are already drawn by the client you're running. Use its own wardrobe."
                                         view.sources.isEmpty() ->
-                                            "Lunar, Dawn and Essential cosmetics are all turned off. Turn one on in the Clientmetics settings."
+                                            "Turn on a cosmetics source in the Clientmetics settings."
                                         !view.loaded && view.busy -> "Loading your ${view.source.name()} cosmetics..."
                                         !view.loaded -> view.status.ifEmpty { "Not loaded yet." }
-                                        filter == EQUIPPED && query.isBlank() -> "Nothing equipped."
+                                        (readOnly && !testCatalog && view.equipped.isEmpty()) || (filter == EQUIPPED && query.isBlank()) ->
+                                            "Nothing equipped."
                                         else -> "No cosmetics match."
                                     },
                                     14.sp, LocalTheme.current.textColorSecondary,
@@ -636,6 +656,8 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     Text(Minecraft.getMinecraft().session.username, color = theme.textColor, maxLines = 1)
                     Text(
                         when {
+                            view.loaded && view.source === WardrobeSource.LABYMOD_CATALOG -> "${view.owned.size} catalog entries"
+                            view.loaded && !view.source.canToggle() -> "${view.equipped.size} equipped"
                             view.loaded -> "${view.source.ownedCount()} ${view.source.name()} cosmetics"
                             view.busy -> "Loading..."
                             else -> "Not loaded"
@@ -742,13 +764,17 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
         val accent by animateFloatAsState(if (equipped) 1f else 0f)
         val footerText by animateColorAsState(if (equipped) theme.accentTextColor else theme.textColor.copy(alpha = 0.75f))
         val border = remember(theme.borderColor) { Brush.verticalGradient(listOf(theme.borderColor, theme.borderColor.copy(0f))) }
+        val toggleable = source.canToggle(entry)
+        val previewOnly = source === WardrobeSource.LABYMOD_CATALOG && !source.canToggle() && entry.drawable
         Box(
             Modifier.fillMaxWidth().height(CardHeight)
                 .cardGlass(theme, shape)
                 .background(theme.modCardBackground, shape)
                 .border(1.dp, border, shape)
-                .onClick(interaction, !busy && source.canToggle()) { source.toggle(entry) }
-                .pointerHoverIcon(if (source.canToggle()) PointerIcon.Hand else PointerIcon.Default)
+                .onClick(interaction, !busy && (toggleable || previewOnly)) {
+                    if (toggleable) source.toggle(entry) else source.selectPreview(entry)
+                }
+                .pointerHoverIcon(if (toggleable || previewOnly) PointerIcon.Hand else PointerIcon.Default)
                 .clip(shape),
         ) {
             Column(Modifier.fillMaxSize()) {
@@ -776,7 +802,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             // The type at the top left (with the settings button for equipped Lunar cosmetics), like
             // the mod card's star; the dot at the top right.
             Row(Modifier.align(Alignment.TopStart).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (equipped && hasSettings(source)) {
+                if (equipped && hasSettings(source, entry)) {
                     IconButton("cog", 18.dp, Modifier.padding(3.dp)) { selected = entry.key }
                 }
                 Text(
@@ -880,7 +906,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 // This mod's own cosmetics, listed with every source once the colour server grants them.
-                val extras = if (Config.get().recolours && Recolours.granted(Recolours.BELL_COLLAR)) {
+                val extras = if (view.source !== WardrobeSource.LABYMOD && view.source !== WardrobeSource.LABYMOD_CATALOG && view.source.canToggle() && Config.get().recolours && Recolours.granted(Recolours.BELL_COLLAR)) {
                     listOf(WardrobeSource.Item.extra(Recolours.BELL_COLLAR_KEY, "Bell Collar"))
                 } else {
                     emptyList()
@@ -888,13 +914,13 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 val open = selected?.let { key -> (view.equipped + extras).firstOrNull { it.key == key } }
                 if (open != null) {
                     Settings(view, open)
-                } else {
+                } else if (view.source !== WardrobeSource.LABYMOD_CATALOG || view.source.canToggle()) {
                     Text("EQUIPPED", color = theme.textColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     when {
                         !view.loaded -> Label(if (view.busy) "Loading..." else "Not loaded", 13.sp, theme.textColorSecondary)
                         view.equipped.isEmpty() && extras.isEmpty() -> Label("Nothing yet", 13.sp, theme.textColorSecondary)
                         else -> for (c in view.equipped.take(6)) {
-                            ListRow(c.name, if (hasSettings(view.source)) ({ selected = c.key }) else null)
+                            ListRow(c.name, if (hasSettings(view.source, c)) ({ selected = c.key }) else null)
                         }
                     }
                     if (view.loaded) {
@@ -906,10 +932,10 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 if (view.status.isNotEmpty()) {
                     // Green when saved, amber otherwise, darker on light themes so they stay readable.
                     val light = theme.pageBackground.luminance() > 0.5f
-                    val color = if (view.status.startsWith("Saved")) {
-                        if (light) Color(0xFF1E7B36) else Color(0xFF7CE89A)
-                    } else {
-                        if (light) Color(0xFF8A5A00) else Color(0xFFFFD966)
+                    val color = when {
+                        view.loaded && (!view.source.canToggle() || view.source === WardrobeSource.LABYMOD_CATALOG) -> theme.textColorSecondary
+                        view.status.startsWith("Saved") -> if (light) Color(0xFF1E7B36) else Color(0xFF7CE89A)
+                        else -> if (light) Color(0xFF8A5A00) else Color(0xFFFFD966)
                     }
                     Label(view.status, 12.sp, color, maxLines = 3)
                 }
@@ -1030,8 +1056,14 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
     }
 
     /** Whether equipped cosmetics of this source have a settings panel: Lunar's own settings, or a colour. */
-    private fun hasSettings(source: WardrobeSource): Boolean =
-        source !== WardrobeSource.CLIENTMETICS && (source.hasSettings() || Config.get().recolours)
+    private fun hasSettings(source: WardrobeSource, item: WardrobeSource.Item): Boolean =
+        source !== WardrobeSource.CLIENTMETICS && (source.hasSettings() && source.canToggle() || canColour(source, item))
+
+    private fun canColour(source: WardrobeSource, item: WardrobeSource.Item): Boolean =
+        Config.get().recolours && when (source) {
+            WardrobeSource.LABYMOD, WardrobeSource.LABYMOD_CATALOG -> item.drawable
+            else -> source.canToggle()
+        }
 
     /**
      * The selected equipped cosmetic's settings: Lunar's own (saved to the account as they change)
@@ -1063,8 +1095,8 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             item.essentialId != null -> EssentialSettings(item.essentialId, view.busy)
             else -> false
         }
-        if (Config.get().recolours) {
-            ColourSetting(item.key)
+        if (canColour(view.source, item)) {
+            ColourSetting(item.colourKey)
         } else if (!shown) {
             Label("No settings for this item", 13.sp, theme.textColorSecondary)
         }

@@ -11,9 +11,7 @@
 //   POST /v1/leave  -> drops our presence
 //   GET  /health    -> ok
 //
-// A key names a cosmetic: "lunar:<id>", "dawn:<slug>" or "essential:<id>". The mod only applies a
-// colour to a cosmetic the player is really wearing (as Lunar, Dawn or Essential report it), so a
-// colour on its own never shows anything.
+// A key names a cosmetic. The mod applies a colour only while the player wears that cosmetic.
 //
 // Extras are this mod's own cosmetics (made for Clientmetics, not copies of anyone's), handed out by
 // hand in GRANTS_FILE: { uuid: ["bell_collar"] }. It's read again within 30 s of being changed.
@@ -45,7 +43,7 @@ const SERVER_ID_TTL_MS = 5 * 60 * 1000;
 const MAX_BODY = 64 * 1024;
 const MAX_LOOKUP = 512;
 const MAX_COLOURS = 64;
-const KEY_RE = /^(lunar:\d{1,10}|dawn:[A-Za-z0-9_.-]{1,64}|essential:[A-Za-z0-9_.-]{1,64}|clientmetics:[a-z_]{1,32})$/;
+const KEY_RE = /^(lunar:\d{1,10}|dawn:[A-Za-z0-9_.-]{1,64}|essential:[A-Za-z0-9_.-]{1,64}|labymod:\d{1,10}|clientmetics:[a-z_]{1,32})$/;
 const COLOUR_RE = /^#[0-9a-f]{6}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
