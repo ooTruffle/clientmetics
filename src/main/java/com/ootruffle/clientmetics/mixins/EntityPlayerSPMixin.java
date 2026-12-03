@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** {@code /lunarwardrobe}, {@code /dawnwardrobe} and {@code /essentialwardrobe}: handled on the client, never sent to the server. Works without OneConfig. */
+/** {@code /lunarwardrobe}, {@code /dawnwardrobe}, {@code /essentialwardrobe} and {@code /labywardrobe}: handled on the client, never sent to the server. Works without OneConfig. */
 @Mixin(EntityPlayerSP.class)
 public abstract class EntityPlayerSPMixin {
 
@@ -23,6 +23,9 @@ public abstract class EntityPlayerSPMixin {
             ci.cancel();
         } else if (m.equals("/essentialwardrobe") || m.equals("/clientmetics wardrobe essential")) {
             Clientmetics.openEssentialWardrobe();
+            ci.cancel();
+        } else if (m.equals("/labywardrobe") || m.equals("/clientmetics wardrobe labymod")) {
+            Clientmetics.openLabyModWardrobe();
             ci.cancel();
         } else if (m.equals("/clientmetics essential") || m.equals("/essentialdebug")) {
             // Prints what Essential support actually has, so a log answers "why is this empty?".

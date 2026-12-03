@@ -58,6 +58,7 @@ public final class LunarAccount {
     private static volatile State state;
     private static volatile String status = "";
     private static volatile boolean busy;
+    private static boolean waitingForLocalCatalog;
     /** Dev-only sample data (see DevAutotest): changes stay local and nothing is sent to Lunar. */
     private static volatile boolean demo;
 
@@ -72,6 +73,9 @@ public final class LunarAccount {
 
     /** The loaded account, or null before {@link #refresh()} has finished. */
     public static State state() {
+        if (waitingForLocalCatalog && Catalog.get() != null) {
+            refresh();
+        }
         return state;
     }
 
@@ -86,35 +90,35 @@ public final class LunarAccount {
 
     /** Loads owned cosmetics and the default outfit from Lunar ({@code CosmeticService.Login}). */
     public static void refresh() {
-        if (demo) {
+        if (demo || busy) {
             return;
         }
+        if (LocalUnlock.ENABLED && Catalog.get() == null) {
+            waitingForLocalCatalog = true;
+            status = "Waiting for the Lunar catalogue...";
+            return;
+        }
+        waitingForLocalCatalog = false;
         final LunarSocket socket = CosmeticManager.socket();
-        if (socket == null && LocalUnlock.ENABLED && Catalog.get() != null) {
-            // Nothing to read the real outfit from, but local unlock doesn't need the account.
-            if (state == null) {
-                state = withLocal(new State(allOwned(new LinkedHashSet<>()), emptyOutfit(), new ArrayList<>()));
-            }
-            status = "Local unlock: not connected to Lunar, starting from an empty outfit. Nothing is synced.";
+        if (LocalUnlock.ENABLED && (socket == null
+                || LocalUnlock.lunarRaw(LocalUnlock.accountId()) != null)) {
+            // The account outfit is only needed to seed a new local outfit.
+            useLocalOutfit();
             return;
         }
         if (socket == null) {
             status = "Not connected to Lunar yet. Join a server (or a world with \"Show My Own Cosmetics\" on) and try again.";
             return;
         }
-        if (busy) {
-            return;
-        }
         busy = true;
         status = "Loading your Lunar cosmetics...";
         socket.login().whenComplete((res, error) -> {
-            busy = false;
-            if (error != null) {
-                status = "Couldn't load your cosmetics: " + error.getMessage();
-                Clientmetics.LOGGER.warn("CosmeticService.Login failed: {}", error.toString());
-                return;
-            }
             try {
+                if (error != null) {
+                    loginFailed("Couldn't load your cosmetics: " + error.getMessage());
+                    Clientmetics.LOGGER.warn("CosmeticService.Login failed: {}", error.toString());
+                    return;
+                }
                 state = withLocal(parseLogin(res));
                 final UUID self = com.ootruffle.clientmetics.platform.Game.get().sessionId();
                 if (self != null && !LocalUnlock.ENABLED) {
@@ -125,10 +129,27 @@ public final class LunarAccount {
                         ? "You have no Lunar outfit yet. Create one in Lunar Client once, then come back."
                         : "";
             } catch (RuntimeException e) {
-                status = "Couldn't read Lunar's reply: " + e;
+                loginFailed("Couldn't read Lunar's reply: " + e);
                 Clientmetics.LOGGER.warn("Couldn't parse CosmeticService.Login", e);
+            } finally {
+                busy = false;
             }
         });
+    }
+
+    private static void loginFailed(String message) {
+        if (LocalUnlock.ENABLED) {
+            useLocalOutfit();
+        } else {
+            status = message;
+        }
+    }
+
+    private static void useLocalOutfit() {
+        if (state == null) {
+            state = withLocal(new State(allOwned(new LinkedHashSet<>()), emptyOutfit(), new ArrayList<>()));
+        }
+        status = "Local unlock: using your local Lunar outfit.";
     }
 
     /** Equips an owned cosmetic (replacing another of the same type) or unequips it, and saves the outfit on Lunar. */
@@ -232,7 +253,7 @@ public final class LunarAccount {
         if (LocalUnlock.ENABLED) {
             // Kept on this client only: never sent to Lunar.
             state = new State(current.owned, sent, next);
-            LocalUnlock.setLunar(com.ootruffle.clientmetics.platform.Game.get().sessionId(), next); // Saved to disk.
+            LocalUnlock.setLunar(LocalUnlock.accountId(), next);
             CosmeticRenderer.preload(state.equipped);
             status = working.replace("...", "") + LocalUnlock.NOTE;
             return;
@@ -266,7 +287,7 @@ public final class LunarAccount {
         if (!LocalUnlock.ENABLED) {
             return loaded;
         }
-        final List<byte[]> local = LocalUnlock.lunarRaw(com.ootruffle.clientmetics.platform.Game.get().sessionId());
+        final List<byte[]> local = LocalUnlock.lunarRaw(LocalUnlock.accountId());
         final byte[] outfit = loaded.outfit != null ? loaded.outfit : emptyOutfit();
         return new State(new ArrayList<>(loaded.owned), outfit, local != null ? local : loaded.equippedRaw);
     }

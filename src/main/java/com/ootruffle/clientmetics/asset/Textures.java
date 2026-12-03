@@ -136,7 +136,7 @@ public final class Textures {
 
     /** Like {@link #preload(String, Kind)}, recoloured to {@code colour} (RGB; -1 for as-is). */
     public static void preload(String path, Kind kind, int colour) {
-        Assets.get(assetKind(kind, colour), path, p -> decode(p, kind, colour));
+        load(path, kind, colour);
     }
 
     /** The texture's current animation frame, or null if it isn't ready (or doesn't exist). Render thread only. */
@@ -165,7 +165,7 @@ public final class Textures {
         final String key = assetKind + ":" + path;
         Uploaded up = UPLOADED.get(key);
         if (up == null) {
-            final Decoded decoded = Assets.get(assetKind, path, p -> decode(p, kind, colour));
+            final Decoded decoded = load(path, kind, colour);
             if (decoded == null || decoded.frames.length == 0) {
                 return null;
             }
@@ -173,7 +173,10 @@ public final class Textures {
             UPLOADED.put(key, up);
         }
         up.lastUsed = Minecraft.getSystemTime();
-        while (up.uploaded < up.frames.length && uploadBudget > 0) {
+        final boolean staticLabyMod = path.startsWith(LabyModFiles.PREFIX)
+                && !com.ootruffle.clientmetics.Config.get().animate;
+        final int targetFrames = staticLabyMod ? 1 : up.frames.length;
+        while (up.uploaded < targetFrames && uploadBudget > 0) {
             uploadBudget--;
             final DynamicTexture texture = new DynamicTexture(up.source.frames[up.uploaded]);
             // Our own namespace, so other mods (PolyPlus's "Show over other mods") can tell these
@@ -187,7 +190,7 @@ public final class Textures {
         if (up.uploaded == 0) {
             return null;
         }
-        if (up.uploaded < up.frames.length) {
+        if (staticLabyMod || up.uploaded < up.frames.length) {
             return up.frames[0];
         }
         final long now = Minecraft.getSystemTime();
@@ -243,7 +246,19 @@ public final class Textures {
         return n;
     }
 
+    private static Decoded load(String path, Kind kind, int colour) {
+        final long retryMs = path.startsWith(LabyModFiles.PREFIX) ? LabyModFiles.RETRY_MS : 0;
+        return Assets.get(assetKind(kind, colour), path, p -> decode(p, kind, colour), retryMs);
+    }
+
     private static Decoded decode(String path, Kind kind, int colour) throws IOException {
+        if (path.startsWith(LabyModFiles.PREFIX)) {
+            final Decoded labymod = LabyModFiles.decode(path, kind);
+            if (labymod != null && colour >= 0) {
+                Recolour.apply(labymod.frames, colour);
+            }
+            return labymod;
+        }
         if (colour >= 0 && kind == Kind.MODEL) {
             final Decoded fromVariants = decodeFromVariants(path, colour);
             if (fromVariants != null) {
@@ -347,7 +362,7 @@ public final class Textures {
         return new Decoded(new BufferedImage[]{base}, worn.frameTimeTicks);
     }
 
-    private static BufferedImage toCapeLayout(BufferedImage frame) {
+    static BufferedImage toCapeLayout(BufferedImage frame) {
         final int w = frame.getWidth();
         final int h = frame.getHeight();
         if (w == 2 * h) {

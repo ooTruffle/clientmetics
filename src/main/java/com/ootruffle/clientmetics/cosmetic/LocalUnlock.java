@@ -29,10 +29,9 @@ import java.util.concurrent.Executors;
  * Local unlock mode, turned on with the JVM launch argument {@code -Dclientmetics.unlockAll=true}.
  *
  * <p>While it is on, the wardrobe offers every cosmetic in each supported catalogue (Lunar, Dawn,
- * Essential), not only the ones the account owns. Anything equipped this way is <b>only drawn on
- * this client</b>: no outfit change or cosmetic setting is sent to Lunar, Dawn or Essential, so the
- * account is left exactly as it was and nobody else sees the change. Your outfit is still read from
- * those services, as the starting point until you change it here.
+ * Essential and LabyMod). Anything equipped this way is drawn on this client only. Lunar, Dawn
+ * and Essential can use the account outfit as a starting point. LabyMod uses the public catalogue
+ * and saves selections locally.
  *
  * <p>The outfit picked here overrides what the services push for your own player. It is saved per
  * Minecraft account in {@code config/clientmetics/local-unlock.json} after every change, so it is
@@ -60,6 +59,7 @@ public final class LocalUnlock {
         Map<String, String> dawnSlots;
         DawnCosmeticSnapshot dawn;
         EssentialSnapshot essential;
+        List<Integer> laby;
     }
 
     static {
@@ -147,10 +147,48 @@ public final class LocalUnlock {
         return own == null ? null : own.essential;
     }
 
+    // ---- LabyMod ----
+
+    public static synchronized List<Integer> laby() {
+        final Own own = own(accountId(), false);
+        return own == null ? null : own.laby;
+    }
+
+    public static synchronized void toggleLaby(int id) {
+        if (!ENABLED || id < 0) {
+            return;
+        }
+        final Own own = own(accountId(), true);
+        if (own == null) {
+            return;
+        }
+        final List<Integer> equipped = own.laby == null ? new ArrayList<>() : new ArrayList<>(own.laby);
+        if (!equipped.remove(Integer.valueOf(id))) {
+            equipped.add(id);
+        }
+        own.laby = List.copyOf(equipped);
+        save();
+    }
+
+    /** The local outfit's owner, including the vanilla profile ID for an offline session. */
+    static UUID accountId() {
+        if (!ENABLED) {
+            return null;
+        }
+        final Game game = Game.get();
+        final UUID account = game.sessionId();
+        if (account != null) {
+            return account;
+        }
+        final String name = game.sessionName();
+        return name == null || name.isBlank() ? null
+                : UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+    }
+
     // ---- Storage ----
 
     private static boolean isSelf(UUID uuid) {
-        return ENABLED && uuid != null && uuid.equals(Game.get().sessionId());
+        return uuid != null && uuid.equals(accountId());
     }
 
     /** Caller holds the class lock. */
@@ -218,6 +256,18 @@ public final class LocalUnlock {
                                 essential.has("equipped") ? strings(essential.getAsJsonObject("equipped")) : new LinkedHashMap<>(),
                                 settings);
                     }
+                    if (json.get("laby") instanceof JsonArray laby) {
+                        final List<Integer> equipped = new ArrayList<>();
+                        for (JsonElement item : laby) {
+                            if (item.isJsonPrimitive() && item.getAsJsonPrimitive().isNumber()) {
+                                final int id = item.getAsInt();
+                                if (id >= 0 && !equipped.contains(id)) {
+                                    equipped.add(id);
+                                }
+                            }
+                        }
+                        own.laby = List.copyOf(equipped);
+                    }
                     out.put(uuid, own);
                 } catch (RuntimeException e) {
                     Clientmetics.LOGGER.warn("Skipping a broken local unlock outfit ({}): {}", account.getKey(), e.toString());
@@ -266,6 +316,9 @@ public final class LocalUnlock {
                     }
                     essential.add("settings", settings);
                     json.add("essential", essential);
+                }
+                if (own.laby != null) {
+                    json.add("laby", GSON.toJsonTree(own.laby));
                 }
                 root.add(account.getKey().toString(), json);
             }

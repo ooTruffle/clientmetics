@@ -56,6 +56,9 @@ public final class GeoModel {
         /** The animation pose for this bone, or null for none. */
         GeoAnimation.Pose pose(Bone bone);
 
+        /** Restores any render state set for this bone and its children. */
+        default void afterBone(Bone bone) {}
+
         /** Whether to leave this bone, and everything under it, out. */
         default boolean skip(Bone bone) {
             return false;
@@ -183,6 +186,7 @@ public final class GeoModel {
             }
         }
         GlStateManager.popMatrix();
+        hook.afterBone(bone);
     }
 
     /** Frees the display lists (render thread). */

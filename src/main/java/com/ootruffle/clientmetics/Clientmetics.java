@@ -9,6 +9,7 @@ import com.ootruffle.clientmetics.compat.EssentialCompat;
 import com.ootruffle.clientmetics.compat.OneConfigCompat;
 import com.ootruffle.clientmetics.cosmetic.CosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.DawnCosmeticManager;
+import com.ootruffle.clientmetics.cosmetic.LabyModCosmeticManager;
 import net.minecraft.client.Minecraft;
 import net.ornithemc.osl.entrypoints.api.ModInitializer;
 import org.apache.logging.log4j.LogManager;
@@ -73,6 +74,13 @@ public final class Clientmetics implements ModInitializer {
         openWardrobe = true;
     }
 
+    /** Opens the wardrobe on the read-only LabyMod outfit. */
+    public static void openLabyModWardrobe() {
+        openLabyMod = true;
+        openWardrobe = true;
+    }
+
+    private static volatile boolean openLabyMod;
     private static volatile boolean openDawn;
     private static volatile boolean openEssential;
 
@@ -111,6 +119,8 @@ public final class Clientmetics implements ModInitializer {
             openWardrobe = false;
             final boolean dawn = openDawn;
             final boolean essential = openEssential;
+            final boolean labymod = openLabyMod;
+            openLabyMod = false;
             openDawn = false;
             openEssential = false;
             if (Consent.accepted()) {
@@ -118,6 +128,12 @@ public final class Clientmetics implements ModInitializer {
                     com.ootruffle.clientmetics.render.WardrobeSource.select(com.ootruffle.clientmetics.render.WardrobeSource.DAWN);
                 } else if (essential && com.ootruffle.clientmetics.render.WardrobeSource.ESSENTIAL.available()) {
                     com.ootruffle.clientmetics.render.WardrobeSource.select(com.ootruffle.clientmetics.render.WardrobeSource.ESSENTIAL);
+                } else if (labymod) {
+                    final var catalog = com.ootruffle.clientmetics.render.WardrobeSource.LABYMOD_CATALOG;
+                    final var wardrobe = com.ootruffle.clientmetics.render.WardrobeSource.LABYMOD;
+                    if (catalog.available() || wardrobe.available()) {
+                        com.ootruffle.clientmetics.render.WardrobeSource.select(catalog.available() ? catalog : wardrobe);
+                    }
                 }
                 openWardrobeScreen();
             } else {
@@ -134,6 +150,7 @@ public final class Clientmetics implements ModInitializer {
         OneConfigCompat.onClientTick();
         CosmeticManager.onClientTick();
         DawnCosmeticManager.onClientTick();
+        LabyModCosmeticManager.onClientTick(Minecraft.getMinecraft().theWorld);
         com.ootruffle.clientmetics.cosmetic.EssentialCosmeticManager.onClientTick();
         com.ootruffle.clientmetics.cosmetic.VeloCosmeticManager.onClientTick();
         com.ootruffle.clientmetics.cosmetic.Recolours.onClientTick();

@@ -162,25 +162,25 @@ public final class GeoCosmetic {
         final List<State> states = new ArrayList<>();
         final JsonObject machine = gek.has("state_machine") && gek.get("state_machine").isJsonObject()
                 ? gek.getAsJsonObject("state_machine") : new JsonObject();
-        if (machine.has("anim")) {
-            states.add(new State(machine.get("anim").getAsString(), Molang.constant(1)));
+        final String machineAnimation = animationName(machine.get("anim"));
+        if (machineAnimation != null) {
+            states.add(new State(machineAnimation, Molang.constant(1)));
         }
-        if (machine.has("controllers") && machine.get("controllers").isJsonArray()) {
-            final JsonArray controllers = machine.getAsJsonArray("controllers");
-            if (controllers.size() > 0 && controllers.get(0).isJsonObject()) {
-                final JsonObject controller = controllers.get(0).getAsJsonObject();
-                if (controller.has("states") && controller.get("states").isJsonArray()) {
-                    for (JsonElement s : controller.getAsJsonArray("states")) {
-                        final JsonObject state = s.getAsJsonObject();
-                        if (!state.has("anim")) {
-                            continue;
-                        }
-                        final JsonElement when = state.get("plays_when");
-                        final Molang.Expr cond = when == null ? Molang.constant(1)
-                                : when.getAsJsonPrimitive().isNumber() ? Molang.constant(when.getAsDouble())
-                                : Molang.compile(when.getAsString());
-                        states.add(new State(state.get("anim").getAsString(), cond));
-                    }
+        for (JsonElement controller : array(machine, "controllers")) {
+            if (!controller.isJsonObject()) {
+                continue;
+            }
+            for (JsonElement entry : array(controller.getAsJsonObject(), "states")) {
+                if (!entry.isJsonObject()) {
+                    continue;
+                }
+                final JsonObject state = entry.getAsJsonObject();
+                final String animation = animationName(state.get("anim"));
+                if (animation != null) {
+                    final JsonElement when = state.get("plays_when");
+                    final Molang.Expr condition = when == null || when.isJsonNull() ? Molang.constant(1)
+                            : when.isJsonPrimitive() ? Molang.compile(when.getAsString()) : Molang.ZERO;
+                    states.add(new State(animation, condition));
                 }
             }
         }
@@ -189,11 +189,22 @@ public final class GeoCosmetic {
         }
 
         final Map<String, Double> options = new java.util.HashMap<>();
-        if (gek.has("cosmetic_options") && gek.get("cosmetic_options").isJsonArray()) {
-            for (JsonElement o : gek.getAsJsonArray("cosmetic_options")) {
-                final JsonObject opt = o.getAsJsonObject();
-                if (opt.has("molang_query") && opt.has("default")) {
-                    options.put(opt.get("molang_query").getAsString(), opt.get("default").getAsDouble());
+        for (JsonElement entry : array(gek, "cosmetic_options")) {
+            if (!entry.isJsonObject()) {
+                continue;
+            }
+            final JsonObject option = entry.getAsJsonObject();
+            final String query = str(option, "molang_query");
+            final JsonElement value = option.get("default");
+            if (!query.isBlank() && value != null && value.isJsonPrimitive()) {
+                try {
+                    final double number = value.getAsJsonPrimitive().isBoolean()
+                            ? (value.getAsBoolean() ? 1 : 0) : value.getAsDouble();
+                    if (Double.isFinite(number)) {
+                        options.put(query, number);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Only numeric and boolean defaults are used by the Molang scope.
                 }
             }
         }
@@ -205,6 +216,28 @@ public final class GeoCosmetic {
                 models, modelConditions, animations, states, options);
         geo.miniMe = "minime".equalsIgnoreCase(str(gek, "special_cosmetic_type"));
         return geo;
+    }
+
+    /** The renderer plays one clip per cosmetic, so use the sustained clip of a sequence. */
+    private static String animationName(JsonElement animation) {
+        if (animation == null || animation.isJsonNull()) {
+            return null;
+        }
+        if (animation.isJsonArray()) {
+            final JsonArray sequence = animation.getAsJsonArray();
+            for (int i = sequence.size() - 1; i >= 0; i--) {
+                final String name = animationName(sequence.get(i));
+                if (name != null) {
+                    return name;
+                }
+            }
+            return null;
+        }
+        if (animation.isJsonObject()) {
+            final String name = str(animation.getAsJsonObject(), "name");
+            return name.isBlank() ? null : name;
+        }
+        return animation.getAsJsonPrimitive().isString() ? animation.getAsString() : null;
     }
 
     private static GeoCosmetic loadDawn(String slug) throws Exception {

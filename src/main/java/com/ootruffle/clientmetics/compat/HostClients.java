@@ -22,7 +22,7 @@ import net.fabricmc.loader.api.FabricLoader;
  * Classes are looked up as resources, never loaded, so nothing of theirs is initialised (or
  * transformed) early by this check.
  * <p>
- * {@code -Dclientmetics.hostClient=lunar,dawn,essential,velo} (any of them) pretends those are present,
+ * {@code -Dclientmetics.hostClient=lunar,dawn,essential,velo,labymod} (any of them) pretends those are present,
  * for testing.
  */
 public final class HostClients {
@@ -32,6 +32,8 @@ public final class HostClients {
     private static final boolean LUNAR = PRETEND.contains("lunar") || detectLunar();
     private static final boolean DAWN = PRETEND.contains("dawn") || detectDawn();
     private static final boolean VELO = PRETEND.contains("velo") || detectVelo();
+
+    private static final boolean LABYMOD = PRETEND.contains("labymod") || detectLabyMod();
 
     private HostClients() {}
 
@@ -50,8 +52,11 @@ public final class HostClients {
         if (VELO) {
             found.add("Velo Client");
         }
+        if (LABYMOD) {
+            found.add("LabyMod");
+        }
         if (found.isEmpty()) {
-            Clientmetics.LOGGER.info("No other cosmetics client detected; showing Lunar, Dawn, Essential and Velo cosmetics");
+            Clientmetics.LOGGER.info("No other cosmetics client detected");
         } else {
             Clientmetics.LOGGER.info("Running with {}; leaving their own cosmetics to them", String.join(", ", found));
         }
@@ -95,6 +100,15 @@ public final class HostClients {
     private static boolean detectVelo() {
         return FabricLoader.getInstance().isModLoaded("velo-client")
                 || hasResource("net/veloclient/legacy/VeloLegacy.class");
+    }
+
+    public static boolean labymod() {
+        return LABYMOD;
+    }
+
+    private static boolean detectLabyMod() {
+        return FabricLoader.getInstance().isModLoaded("labymod")
+                || hasResource("net/labymod/api/Laby.class") || hasResource("net/labymod/main/LabyMod.class");
     }
 
     private static boolean hasResource(String path) {
