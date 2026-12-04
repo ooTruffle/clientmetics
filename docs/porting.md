@@ -6,52 +6,63 @@ for. All of them are on OneConfig 1.9.3 and PolyCompose 3.0.6 (checked on
 
 | Target | Loader | Java | Notes |
 | --- | --- | --- | --- |
-| 1.8.9 | Ornithe (Fabric Loader + OSL) | 25 here (8+ for the game) | Today's code: MCP names, GL1 display lists |
+| 1.8.9 | Ornithe (Fabric Loader + OSL) | 25 here (8+ for the game) | MCP names, GL1 display lists |
 | 1.21.1 | Fabric | 21 | Entity render state not yet split out |
 | 1.21.4 | Fabric | 21 | Entity render states (since 1.21.2) |
 | 1.21.5 | Fabric | 21 | Render pipelines replace most `RenderSystem` state |
 | 1.21.8 | Fabric | 21 | GUI rendering moved to render states (1.21.6) |
 | 1.21.10 | Fabric | 21 | |
 | 1.21.11 | Fabric | 21 | Last obfuscated release |
-| 26.1, 26.2, 26.3 | Fabric | 25 | Unobfuscated; no intermediary remapping |
+| 26.1, 26.3 | Fabric | 25 | Unobfuscated; no intermediary remapping |
+| 26.2 | Fabric | 25 | **Done** (`versions/modern`): unobfuscated, Mojang names, Loom without remapping |
 
 Modern versions use Mojang's official mappings. The notes in the table are from memory of the
-release changelogs and need confirming against each version when it's ported, especially the
-Java version and obfuscation for 26.x.
+release changelogs and need confirming against each version when it's ported. For 26.2 they
+held: Java 25, no obfuscation, entity render states and GUI render states.
 
 ## Layout
 
 ```
-core/            plain Java (no Minecraft, no loader): net/, asset/ catalogues and files,
-                 cosmetic/ state and accounts, model/ parsing, Molang, animation, Config, Consent
-                 logic, HostClients detection. Talks to the game only through `platform.Game`.
-versions/1.8.9/  today's Minecraft-facing code: mixins, CosmeticRenderer, PreviewRenderer,
-                 Textures, GL drawing of models, TermsNoticeScreen, entrypoint, autotests.
-versions/modern/ one source set for 1.21.1 to 26.3, built once per version with Stonecutter
-                 (`//? if >=1.21.5 {` comments) for the parts that differ.
-compose/         the Kotlin/Compose wardrobe UI. Shared; its offscreen previews go through a
-                 small platform interface so it never touches render code directly.
+core/            plain Java (no Minecraft): net/, asset/ catalogues and files, cosmetic/ state
+                 and accounts, model/ parsing, Molang, animation, Config, Consent logic,
+                 HostClients detection, the preview outfits (render.Preview) and the wardrobe's
+                 data (render.WardrobeSource). Talks to the game only through `platform.Game`.
+compose/         what's built against PolyCompose and OneConfig: the Kotlin/Compose wardrobe and
+                 notice (kotlin/), the OneConfig page, update notifications and the updater
+                 (java/). Each version compiles it against its own PolyCompose and OneConfig.
+versions/1.8.9/  the 1.8.9 code: mixins, CosmeticRenderer, PreviewRenderer, Textures, GL drawing
+                 of models, TermsNoticeScreen, entrypoint, autotests, and the 1.8.9 halves of the
+                 Compose screens (offscreen previews, WardrobePlatform).
+versions/modern/ 26.2: the same pieces on render states and the submit-node collector
+                 (CosmeticRenderer, PoseCanvas, Wearer), Fabric's client commands, and the modern
+                 halves of the Compose screens (previews through PolyCompose's McContent).
+libs/devcompat/  jars for 1.8.9 dev runs (see the README).
 ```
 
-`core` compiles to Java 21 bytecode so the 1.21.x targets can use it.
+`core` is its own Gradle project so it's compiled against the oldest libraries any version has
+(1.8.9's Gson and Log4j) and can't reach Minecraft by accident; each version compiles its sources
+(and `compose/`'s) into its own jar. The shared Compose screens are abstract (`WardrobeScreen`,
+`NoticeScreen`), and each version's `ComposeWardrobeScreen`/`ComposeNoticeScreen` hosts them in
+that version's `Screen` and supplies the previews.
 
 ## Order
 
 1. Done: detect Lunar Client, Dawn Client and Essential (`HostClients`) and leave each one's
    cosmetics to it.
-2. Put every game call the core makes behind `platform.Game` (session, join, world, nearby
-   players), with the 1.8.9 implementation in `platform.LegacyGame`. 1.8.9 must behave the same
-   (autotests pass).
-3. Move the core into `core/` as a Gradle subproject, and the rest into `versions/1.8.9/`.
-4. Split `GeoModel`/`ObjModel` into parsed data (core) and a per-version drawer: 1.8.9 keeps its
-   display lists; modern versions build vertices into a `VertexConsumer` per frame (or a cached
-   buffer).
-5. First modern target, 1.21.11: entrypoint, `Game`, textures (`NativeImage` +
-   `DynamicTexture`), a player feature renderer, cape and skin-layer hooks (through `PlayerSkin`),
-   client commands through Fabric's API, terms screen, offscreen previews for the wardrobe.
-6. Spread it across the other modern versions with Stonecutter, oldest (1.21.1) last since it
-   differs most.
-7. Build and dev-run every target in CI; the existing autotests become per-version smoke tests.
+2. Done: every game call the core makes is behind `platform.Game` (session, join, screens,
+   nearby players), with `platform.LegacyGame` on 1.8.9 and `platform.ModernGame` on 26.2.
+3. Done: the core is in `core/` as a Gradle subproject, the rest in `versions/1.8.9/`.
+4. Done: `GeoModel`/`ObjModel` are parsed data in core, drawn through `model.ModelCanvas`: 1.8.9
+   keeps its display lists (`GlCanvas`); 26.2 sends vertices to the frame's collector
+   (`PoseCanvas`).
+5. Done, on 26.2 rather than 1.21.11 (the newest PolyCompose and OneConfig target when this was
+   started): entrypoint, `Game`, textures (`NativeImage` + `DynamicTexture`), a player render
+   layer fed from the render state, cape and skin hooks through `PlayerSkin`, client commands
+   through Fabric's API, terms screen, wardrobe previews.
+6. Next: the other modern versions. 26.1 and 26.3 are likely small diffs from 26.2; 1.21.x needs
+   remapping and older rendering, so it may be worth Stonecutter (`//? if >=1.21.5 {` comments)
+   at that point rather than copies.
+7. Build and dev-run every target in CI; the 1.8.9 autotests become per-version smoke tests.
 
 ## Per-version differences to expect
 

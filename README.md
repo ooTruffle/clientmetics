@@ -1,6 +1,6 @@
 # Clientmetics
 
-An Ornithe mod for Minecraft 1.8.9 that shows the Lunar Client cosmetics other players have equipped, so a non-Lunar player sees what Lunar users see. It only shows cosmetics players own and have equipped. It never unlocks anything on an account (the optional [local unlock](#local-unlock-launch-argument) mode only changes what your own client draws).
+An Ornithe mod for Minecraft 1.8.9, and a Fabric mod for 26.2 (see [Versions](#versions)), that shows the Lunar Client cosmetics other players have equipped, so a non-Lunar player sees what Lunar users see. It only shows cosmetics players own and have equipped. It never unlocks anything on an account (the optional [local unlock](#local-unlock-launch-argument) mode only changes what your own client draws).
 
 ## AI DISCLOSURE
 this mod is almost entirely sloped, pr's are accepted to clean up the code
@@ -28,7 +28,8 @@ are wearing, and draws the result from Essential's asset bundles.
 That is an unofficial integration: Essential neither documents nor permits it, and its source licence
 forbids derivative works. Nothing of Essential's is bundled or copied, but expect it to break, and
 expect it to be refused. If an Essential build is ever present, this mod stands down and lets
-Essential render.
+Essential render. On 26.2 Essential is a Fabric mod like this one, so installing it is the
+straightforward way to see Essential cosmetics there.
 
 Essential's packet *classes* are published, and the socket's headers, framing and keep-alive follow
 the same working implementation this author's ClientTag mod uses against the same endpoint. It is
@@ -234,19 +235,48 @@ Once per launch (after the first-launch notice), the mod asks GitHub for the lat
 
 Nothing is installed without clicking **Update**. Turn the check off with `checkForUpdates` (**Check for Updates** on the Clientmetics page). It's off in dev runs and when the mod isn't a plain jar in a folder.
 
+## Versions
+
+| Minecraft | Loader | Needs | Optional |
+| --- | --- | --- | --- |
+| 1.8.9 | Ornithe (Fabric Loader + OSL) | PolyCompose 3, Fabric Language Kotlin | OneConfig 1.9.1+, ClientTag |
+| 26.2 | Fabric | Fabric API, PolyCompose 3, Fabric Language Kotlin | OneConfig 1.9.3+, ClientTag |
+
+Both builds show the same cosmetics from the same sources, with the same wardrobe, settings page,
+first-launch notice and updater. The updater only offers the release jar built for the Minecraft
+version you're running. What 26.2 doesn't have yet:
+
+- The Feminine Gender Mod and Overflow Animations hooks (both are 1.8.9 mods).
+- Most of the dev autotests below: 26.2 has only the default one (`CLIENTMETICS_AUTOTEST=1`).
+
+How the code is split between versions, and what's next, is in [docs/porting.md](docs/porting.md).
+
 ## Build
 
 ```
 ./gradlew build
 ```
 
-The jar is in `build/libs/` and nests TwelveMonkeys' WebP decoder (1.8.9 can't read WebP). PolyCompose (3.0.2), OneConfig (1.9.1), Kotlin and Compose are compiled against but not bundled. PolyCompose is a required dependency; Compose comes from it and Kotlin from Fabric Language Kotlin at runtime. OneConfig is optional, and the settings page only loads when it's installed.
+That builds every version: the 1.8.9 jar is in `versions/1.8.9/build/libs/` and the 26.2 jar in
+`versions/modern/build/libs/`. Build one with `./gradlew :versions:1.8.9:build` or
+`./gradlew :versions:modern:build`. Both nest TwelveMonkeys' WebP decoder (Minecraft can't read
+WebP). PolyCompose (3.0.2), OneConfig (1.9.1 on 1.8.9, 1.9.3 on 26.2), Kotlin and Compose are
+compiled against but not bundled. PolyCompose is a required dependency; Compose comes from it and
+Kotlin from Fabric Language Kotlin at runtime. OneConfig is optional, and the settings page only
+loads when it's installed.
 
 Dev runs always load PolyCompose, and leave OneConfig out unless asked for:
 
 ```
-./gradlew runClient -Pclientmetics.devOneConfig=true
+./gradlew :versions:1.8.9:runClient -Pclientmetics.devOneConfig=true
+./gradlew :versions:modern:runClient -Pclientmetics.devOneConfig=true
 ```
+
+The autotests below are 1.8.9's, so `run/` is `versions/1.8.9/run/`. On 26.2,
+`CLIENTMETICS_AUTOTEST=1` makes a new flat test world each time, fills the wardrobe with the same
+sample cosmetics, screenshots it and the player from the front and the back
+(`clientmetics-world-*`), frees and reloads everything, and quits; its screenshots are in
+`versions/modern/run/screenshots/`.
 
 `CLIENTMETICS_AUTOTEST=1` makes a dev run open a test world, fill the wardrobe with sample cosmetics cached on disk, save screenshots to `run/screenshots/` and quit. `CLIENTMETICS_AUTOTEST=dawn` does the same with Dawn outfits from a local Dawn install, ending with the Dawn wardrobe filled with demo data and, with OneConfig, a screenshot of OneConfig's own menu to compare against. With `CLIENTMETICS_AUTOTEST_THEME` (such as `Minecraft Light`) and/or `CLIENTMETICS_AUTOTEST_ACCENT` (hex RGB), the dawn run switches the wardrobe's theme and accent first and puts them back before quitting. With `-Pclientmetics.devCompat=true`, a dev run also loads the Feminine Gender Mod and 3D Skin Layers (jars in `libs/devcompat`, with fabric-language-kotlin) and the OSL modules they need; the Essential autotest then sets the dev player to female and checks a bare outfit, a hoodie and a skirt next to them (`clientmetics-essential-compat-*` screenshots).
 

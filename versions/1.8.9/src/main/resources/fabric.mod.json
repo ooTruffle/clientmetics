@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${mod_version}",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
+  "icon": "assets/${mod_id}/icon.png",
+  "authors": [
+    "ooTruffle"
+  ],
+  "contact": {
+    "homepage": "https://github.com/ooTruffle/clientmetics",
+    "sources": "https://github.com/ooTruffle/clientmetics",
+    "issues": "https://github.com/ooTruffle/clientmetics/issues"
+  },
+  "environment": "client",
+  "entrypoints": {
+    "init": [
+      "${base_group}.ClientmeticsMod"
+    ]
+  },
+  "mixins": [
+    "mixins.${mod_id}.json"
+  ],
+  "depends": {
+    "java": ">=${java_version}",
+    "minecraft": "${minecraft_version}",
+    "fabricloader": ">=${fabric_loader_version}",
+    "osl-entrypoints": "*",
+    "polycompose": ">=3.0.0"
+  },
+  "suggests": {
+    "clienttag": "*",
+    "essential": "*",
+    "oneconfig": ">=1.9.0"
+  }
+}
