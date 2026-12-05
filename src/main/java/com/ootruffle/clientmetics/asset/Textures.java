@@ -247,11 +247,15 @@ public final class Textures {
     }
 
     private static Decoded load(String path, Kind kind, int colour) {
-        final long retryMs = path.startsWith(LabyModFiles.PREFIX) ? LabyModFiles.RETRY_MS : 0;
+        final long retryMs = path.startsWith(LabyModFiles.PREFIX) ? LabyModFiles.RETRY_MS
+                : path.startsWith(AuroraCapes.PREFIX) ? AuroraCapes.RETRY_MS : 0;
         return Assets.get(assetKind(kind, colour), path, p -> decode(p, kind, colour), retryMs);
     }
 
     private static Decoded decode(String path, Kind kind, int colour) throws IOException {
+        if (path.startsWith(AuroraCapes.PREFIX)) {
+            return AuroraCapes.decode(path);
+        }
         if (path.startsWith(LabyModFiles.PREFIX)) {
             final Decoded labymod = LabyModFiles.decode(path, kind);
             if (labymod != null && colour >= 0) {

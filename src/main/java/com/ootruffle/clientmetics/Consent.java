@@ -29,9 +29,10 @@ public final class Consent {
      *     <li>2: Essential, now on by default, and the Lunar switch.</li>
      *     <li>3: The Clientmetics colour server (cosmetic colours).</li>
      *     <li>4: Velo Client capes.</li>
+     *     <li>5: Badlion Client cosmetics (its gateway, with a JWT from the Lunar session).</li>
      * </ul>
      */
-    public static final int NOTICE_VERSION = 4;
+    public static final int NOTICE_VERSION = 5;
 
     private static final int DELAY_SECONDS = 4;
     /** Ticks between attempts to put the question back after something replaced it. */
@@ -42,14 +43,19 @@ public final class Consent {
     private static final String TITLE = "Clientmetics - please read";
     private static final String MESSAGE =
             "Clientmetics shows the cosmetics other players have equipped by logging your Minecraft account into "
-            + "Lunar Client, Dawn Client and Essential services, and by reading or downloading their cosmetic files.\n"
+            + "Lunar Client, Dawn Client, Essential and Badlion services, and by reading or downloading their cosmetic files.\n"
             + "This may break those services' terms of service or a server's rules, and they could ban or "
             + "restrict your account or your access to them.\n"
             + "\n"
-            + "Clientmetics is unofficial and isn't endorsed by Lunar, Dawn or Essential. Each can be turned off "
-            + "with its own setting (Lunar, Dawn and Essential Cosmetics).\n"
+            + "Clientmetics is unofficial and isn't endorsed by Lunar, Dawn, Essential, Badlion or Moonsworth. Each can "
+            + "be turned off with its own setting (Lunar, Dawn, Essential and Badlion Cosmetics).\n"
             + "Essential support talks to Essential's own connection manager, which Essential neither documents nor "
             + "permits, and which its source licence forbids reimplementing. It can break or be refused at any time.\n"
+            + "\n"
+            + "Badlion support asks Badlion's public cosmetic gateway what nearby players have equipped. If that is "
+            + "refused, it signs in the way Badlion's launcher does: Lunar's authenticator issues a token, which is "
+            + "traded for a Badlion JWT over Badlion's socket. Badlion doesn't document this. Turn it off with the "
+            + "Badlion Cosmetics setting.\n"
             + "\n"
             + "Velo Client capes are read from Velo's public list of online players and its cape files, without "
             + "signing in to Velo. Turn it off with the Velo Capes setting.\n"

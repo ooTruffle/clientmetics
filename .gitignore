@@ -6,3 +6,7 @@ run/
 .kotlin/
 # Third-party mod jars for dev runs and compat compiling; copy them in by hand (see README).
 libs/devcompat/*.jar
+logs/
+dumpagent.obj
+bell_jingle_preview.ogg
+tools/__pycache__/

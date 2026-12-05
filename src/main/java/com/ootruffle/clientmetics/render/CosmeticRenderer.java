@@ -361,7 +361,8 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
             BellCollar.render(player, renderer.getMainModel(), partialTicks);
         }
         final List<LabyModCatalog.Item> labymod = labymodPreview != null ? labymodPreview.models()
-                : PreviewRenderer.isRendering() ? List.of() : LabyModCosmeticManager.models(player.getUniqueID());
+                : PreviewRenderer.isRendering() || Cloaks.hasBadlionCape(player.getUniqueID()) ? List.of()
+                : LabyModCosmeticManager.models(player.getUniqueID());
         if (outfit.isEmpty() && (dawn == null || dawn.isEmpty())
                 && (essential == null || essential.equipped.isEmpty()) && labymod.isEmpty()) {
             return;

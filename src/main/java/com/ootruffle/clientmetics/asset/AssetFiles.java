@@ -52,6 +52,9 @@ public final class AssetFiles {
                 return readLimited(in);
             }
         }
+        if (BadlionFiles.handles(path)) {
+            return BadlionFiles.read(path);
+        }
         if (DawnFiles.handles(path)) {
             return DawnFiles.read(path);
         }
@@ -73,6 +76,9 @@ public final class AssetFiles {
     public static boolean existsLocally(String path) {
         if (path.startsWith(BUNDLED)) {
             return AssetFiles.class.getResource("/assets/clientmetics/" + path.substring(BUNDLED.length())) != null;
+        }
+        if (BadlionFiles.handles(path)) {
+            return BadlionFiles.existsLocally(path);
         }
         if (DawnFiles.handles(path)) {
             return DawnFiles.existsLocally(path);
@@ -106,6 +112,9 @@ public final class AssetFiles {
     public static boolean exists(String path) {
         if (path.startsWith(BUNDLED)) {
             return existsLocally(path);
+        }
+        if (BadlionFiles.handles(path)) {
+            return BadlionFiles.exists(path);
         }
         if (DawnFiles.handles(path)) {
             return DawnFiles.exists(path);

@@ -23,34 +23,46 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
 
     static final ClientmeticsPage INSTANCE = new ClientmeticsPage();
 
-    @Switch(title = "Enabled", description = "Master switch: connect and show cosmetics at all (Lunar, Dawn, Essential, Velo and LabyMod).", subcategory = "General")
+    @Switch(title = "Enabled", description = "Master switch for all cosmetic providers.", subcategory = "General")
     public boolean enabled = true;
 
-    @Button(title = "Wardrobe", description = "Equip the Lunar, Dawn and Essential cosmetics your accounts own.", text = "Open", subcategory = "General")
+    @Button(title = "Wardrobe", description = "Open the wardrobe for your Lunar, Dawn, Essential, LabyMod, Badlion and Aurora cosmetics.", text = "Open", subcategory = "General")
     public void openWardrobe() {
         Clientmetics.openWardrobe(); // Next tick, replacing this screen.
     }
 
-    @Switch(title = "Show My Own Cosmetics", description = "Your own equipped Lunar cosmetics, in third person.", subcategory = "General")
+    @Switch(title = "Show My Own Cosmetics", description = "Show your own equipped cosmetics in third person.", subcategory = "General")
     public boolean showOwn = true;
 
-    @Switch(title = "Lunar Cosmetics", description = "Show the Lunar Client cosmetics other players have equipped. Off by itself in Lunar Client, which shows them already.", subcategory = "General")
+    @Switch(title = "Lunar Cosmetics", description = "Show the Lunar Client cosmetics other players have equipped. Off by itself in Lunar Client, which shows them already.", category = "Clients")
     public boolean lunar = true;
 
-    @Switch(title = "Dawn Cosmetics", description = "Also show the Dawn Client cosmetics other players have equipped. Off by itself with Dawn Client, which shows them already.", subcategory = "General")
+    @Switch(title = "Dawn Cosmetics", description = "Also show the Dawn Client cosmetics other players have equipped. Off by itself with Dawn Client, which shows them already.", category = "Clients")
     public boolean dawn = true;
 
     @Switch(title = "Essential Cosmetics", description = "Show Essential Mod cosmetics and the wardrobe tab. Unofficial: Essential doesn't document or permit this. Off by itself with Essential installed.",
-            subcategory = "General")
+            category = "Clients")
     public boolean essential = true;
 
     @Switch(title = "Velo Capes", description = "Show the capes Velo Client users wear. Reads Velo's public list of online players (no sign-in). Off by itself with Velo Client installed.",
-            subcategory = "General")
+            category = "Clients")
     public boolean velo = true;
 
+    @Switch(title = "Badlion Cosmetics", description = "Show Badlion Client cosmetics other players have equipped, and the wardrobe's Badlion outfit tab. Unofficial: talks to Badlion's gateway with a Badlion JWT obtained from your Lunar session.",
+            category = "Clients")
+    public boolean badlion = true;
+
+    @Switch(title = "Badlion Cape", description = "Show your own Badlion cape in game. The cape card in the Badlion wardrobe toggles the same setting; your other Badlion cosmetics stay read-only.",
+            subcategory = "Badlion")
+    public boolean badlionCape = true;
+
     @Switch(title = "LabyMod Cosmetics", description = "Look up nearby players by Minecraft UUID on LabyMod's CDN to show their equipped capes and cosmetics. Opening the wardrobe signs in to Laby with your Minecraft session to manage your items.",
-            subcategory = "General")
+            category = "Clients")
     public boolean labymod = false;
+
+    @Switch(title = "Aurora Capes", description = "Show Aurora capes and enable the Aurora wardrobe tab. Opening that tab signs in with your Minecraft session to manage your cape.",
+            category = "Clients", subcategory = "Other Clients")
+    public boolean aurora = false;
 
     @Switch(title = "Cosmetic Colours", description = "Show the colours other Clientmetics users picked for their cosmetics, and share yours (pick them in the wardrobe). Uses the Clientmetics colour server.",
             subcategory = "General")
@@ -79,14 +91,14 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     public boolean animate = true;
 
     @Dropdown(title = "Catalogue Source", description = "Where the list of cosmetics comes from. Auto uses a Lunar install if there is one, otherwise downloads it.",
-            options = {"Auto", "Lunar install only", "Download only"}, subcategory = "Assets")
+            options = {"Auto", "Lunar install only", "Download only"}, category = "Lunar")
     public int catalogueSource = 0;
 
     @Text(title = "Lunar Folder", description = "Your Lunar data folder. Leave empty for the default (.lunarclient in your home folder).",
-            placeholder = "~/.lunarclient", subcategory = "Assets")
+            placeholder = "~/.lunarclient", category = "Lunar")
     public String lunarDirectory = "";
 
-    @Switch(title = "Download Missing Cosmetics", description = "Fetch cosmetic models and textures from Lunar's CDN when they aren't cached.", subcategory = "Assets")
+    @Switch(title = "Download Missing Cosmetics", description = "Fetch cosmetic models and textures from Lunar's CDN when they aren't cached.", category = "Lunar")
     public boolean downloadMissingAssets = true;
 
     @Switch(title = "Check for Updates", description = "Look for a newer Clientmetics on GitHub when the game starts, and offer to install it.", subcategory = "Advanced")
@@ -143,7 +155,10 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
                 || c.dawn != INSTANCE.dawn
                 || c.essential != INSTANCE.essential
                 || c.velo != INSTANCE.velo
+                || c.badlion != INSTANCE.badlion
+                || c.badlionCape != INSTANCE.badlionCape
                 || c.labymod != INSTANCE.labymod
+                || c.aurora != INSTANCE.aurora
                 || c.recolours != INSTANCE.recolours
                 || c.maxPlayers != INSTANCE.maxPlayers
                 || c.bellVolume != INSTANCE.bellVolume
@@ -164,7 +179,10 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         c.dawn = INSTANCE.dawn;
         c.essential = INSTANCE.essential;
         c.velo = INSTANCE.velo;
+        c.badlion = INSTANCE.badlion;
+        c.badlionCape = INSTANCE.badlionCape;
         c.labymod = INSTANCE.labymod;
+        c.aurora = INSTANCE.aurora;
         c.recolours = INSTANCE.recolours;
         c.maxPlayers = INSTANCE.maxPlayers;
         c.bellVolume = INSTANCE.bellVolume;
@@ -204,7 +222,10 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         dawn = c.dawn;
         essential = c.essential;
         velo = c.velo;
+        badlion = c.badlion;
+        badlionCape = c.badlionCape;
         labymod = c.labymod;
+        aurora = c.aurora;
         recolours = c.recolours;
         maxPlayers = c.maxPlayers;
         bellVolume = c.bellVolume;

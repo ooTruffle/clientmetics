@@ -32,7 +32,7 @@ public final class LunarAuthenticator {
 
     private static final String AUTH_URL = "wss://authenticator.lunarclientprod.com/launcher-v3";
     private static final String INITIATOR = "GAME_WEBSOCKET";
-    private static final long TIMEOUT_MS = 15_000;
+    private static final long TIMEOUT_MS = 30_000;
 
     /** Performs the Mojang session server join for the given server ID hash. */
     @FunctionalInterface
@@ -43,6 +43,14 @@ public final class LunarAuthenticator {
     private LunarAuthenticator() {}
 
     public static String fetchToken(UUID uuid, String name, SessionJoiner joiner) throws Exception {
+        return fetchToken(uuid, name, joiner, INITIATOR);
+    }
+
+    /**
+     * Same exchange, with the initiator naming what the token is for. Badlion's launcher uses
+     * {@code LAUNCHER_BADLION_AUTHENTICATE} to exchange a Lunar token for a Badlion JWT.
+     */
+    public static synchronized String fetchToken(UUID uuid, String name, SessionJoiner joiner, String initiator) throws Exception {
         final Map<String, String> headers = new LinkedHashMap<>();
         headers.put("User-Agent", LunarSocket.USER_AGENT);
         headers.put("Accept", "application/x-protobuf");
@@ -52,7 +60,7 @@ public final class LunarAuthenticator {
             ws.send(new ProtoWriter()
                     .message(1, new ProtoWriter()
                             .message(1, ProtoWriter.uuidAndUsername(uuid, name))
-                            .string(2, INITIATOR))
+                            .string(2, initiator))
                     .toByteArray());
 
             final ProtoMessage challenge = ProtoMessage.parse(ws.nextMessage(TIMEOUT_MS)).message(1);
