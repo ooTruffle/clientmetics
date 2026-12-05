@@ -1,10 +1,13 @@
 package com.ootruffle.clientmetics.compat;
 
+import com.google.gson.JsonObject;
 import com.ootruffle.clientmetics.Clientmetics;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -30,6 +33,11 @@ public final class ClientTagCompat {
     private static volatile MethodHandle hides;
     private static Object lunarIcon;
     private static MethodHandle join;
+    private static volatile MethodHandle badlionCached;
+    private static volatile MethodHandle badlionJwt;
+    private static volatile MethodHandle badlionInvalidate;
+    private static volatile MethodHandle badlionOutfits;
+    private static volatile MethodHandle essentialEquipped;
     private static boolean present;
 
     private ClientTagCompat() {}
@@ -77,6 +85,33 @@ public final class ClientTagCompat {
             }
         } catch (Throwable t) {
             Clientmetics.LOGGER.warn("ClientTag found, but its first-launch warning isn't readable: {}", t.toString());
+        }
+        // Share ClientTag's Badlion login and lookup when its version exposes them, so both mods
+        // don't do a second Lunar session join and duplicate bulk queries.
+        try {
+            final Class<?> auth = Class.forName("com.ootruffle.clienttag.badlion.BadlionAuth");
+            badlionCached = lookup.findStatic(auth, "cached", MethodType.methodType(String.class));
+            badlionJwt = lookup.findStatic(auth, "jwt", MethodType.methodType(String.class, UUID.class, String.class));
+            badlionInvalidate = lookup.findStatic(auth, "invalidate", MethodType.methodType(void.class));
+            final Class<?> api = Class.forName("com.ootruffle.clienttag.badlion.BadlionApi");
+            badlionOutfits = lookup.findStatic(api, "outfits",
+                    MethodType.methodType(JsonObject.class, UUID.class, String.class, List.class));
+            Clientmetics.LOGGER.info("ClientTag Badlion lookups are shared");
+        } catch (Throwable t) {
+            // Older ClientTag, or one without Badlion support: Clientmetics uses its own client.
+            badlionCached = null;
+            badlionJwt = null;
+            badlionInvalidate = null;
+            badlionOutfits = null;
+        }
+        // ClientTag already subscribes to Essential outfits for its indicator; reuse the maps.
+        try {
+            final Class<?> essential = Class.forName("com.ootruffle.clienttag.EssentialTagManager");
+            essentialEquipped = lookup.findStatic(essential, "equipped",
+                    MethodType.methodType(Map.class, UUID.class));
+            Clientmetics.LOGGER.info("ClientTag Essential outfits are shared");
+        } catch (Throwable t) {
+            essentialEquipped = null;
         }
         Clientmetics.LOGGER.info("ClientTag detected; sharing its Lunar user list and login queue");
     }
@@ -145,6 +180,72 @@ public final class ClientTagCompat {
             throw e;
         } catch (Throwable t) {
             throw new Exception(t);
+        }
+    }
+
+    /**
+     * ClientTag's Badlion JWT, fetched through its own login/join queue, or null when ClientTag
+     * doesn't expose Badlion. Blocking; call from a worker thread.
+     */
+    public static String badlionJwt(UUID uuid, String name) {
+        try {
+            if (badlionCached != null) {
+                final String cached = (String) badlionCached.invoke();
+                if (cached != null) {
+                    return cached;
+                }
+            }
+            if (badlionJwt != null) {
+                return (String) badlionJwt.invoke(uuid, name);
+            }
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("ClientTag's Badlion login failed, using our own: {}", t.toString());
+            badlionJwt = null;
+        }
+        return null;
+    }
+
+    /** Drops ClientTag's cached Badlion JWT too, after a rejection. */
+    public static void badlionInvalidate() {
+        if (badlionInvalidate == null) {
+            return;
+        }
+        try {
+            badlionInvalidate.invoke();
+        } catch (Throwable t) {
+            badlionInvalidate = null;
+        }
+    }
+
+    /** ClientTag's full Badlion outfit JSON for these players, or null if it can't provide it. */
+    public static JsonObject badlionOutfits(UUID self, String name, List<UUID> players) {
+        if (badlionOutfits == null) {
+            return null;
+        }
+        try {
+            return (JsonObject) badlionOutfits.invoke(self, name, players);
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("ClientTag's Badlion lookup failed, using our own: {}", t.toString());
+            badlionOutfits = null;
+            return null;
+        }
+    }
+
+    /**
+     * This player's Essential outfit (slot to cosmetic id) from ClientTag's existing Essential
+     * connection, or null if ClientTag doesn't know one. Returns a copy.
+     */
+    @SuppressWarnings("unchecked")
+    public static Map<String, String> essentialEquipped(UUID uuid) {
+        if (essentialEquipped == null) {
+            return null;
+        }
+        try {
+            return (Map<String, String>) essentialEquipped.invoke(uuid);
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("ClientTag's Essential outfit lookup failed, using our own: {}", t.toString());
+            essentialEquipped = null;
+            return null;
         }
     }
 

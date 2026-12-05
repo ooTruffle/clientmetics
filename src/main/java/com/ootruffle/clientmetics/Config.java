@@ -18,7 +18,7 @@ public final class Config {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    /** Master switch: connect anywhere and draw cosmetics at all (Lunar, Dawn, Essential, Velo and LabyMod). */
+    /** Master switch for all cosmetic providers. */
     public boolean enabled = true;
     /** Show Lunar Client cosmetics (connects to Lunar's game websocket with the game's own session). */
     public boolean lunar = true;
@@ -48,6 +48,16 @@ public final class Config {
     public boolean velo = true;
     /** Show LabyMod outfits via unauthenticated UUID lookups. Opt-in. */
     public boolean labymod = false;
+    /**
+     * Show Badlion Client cosmetics (capes are drawn; the wardrobe tab shows your equipped outfit,
+     * read-only). Connects to Badlion's gateway with a Badlion JWT obtained from the game's own
+     * Lunar session.
+     */
+    public boolean badlion = true;
+    /** Show your own Badlion cape in game. Toggled from the Badlion wardrobe card; your other Badlion cosmetics stay read-only. */
+    public boolean badlionCape = true;
+    /** Show Aurora capes via unauthenticated UUID lookups. Opt-in. */
+    public boolean aurora = false;
     /**
      * Cosmetic colours: show the colours other Clientmetics users picked for their cosmetics, and
      * share yours (connects to the Clientmetics colour server with the game's own session).
@@ -119,6 +129,16 @@ public final class Config {
 
     public boolean labymodOn() {
         return labymod && !com.ootruffle.clientmetics.compat.HostClients.labymod();
+    }
+
+    /** Badlion cosmetics are wanted. */
+    public boolean badlionOn() {
+        return badlion;
+    }
+
+    public boolean auroraOn() {
+        return aurora && !FabricLoader.getInstance().isModLoaded("aurora")
+                && !FabricLoader.getInstance().isModLoaded("auroraloader");
     }
 
     public static Config get() {

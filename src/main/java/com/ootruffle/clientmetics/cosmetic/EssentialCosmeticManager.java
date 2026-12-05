@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
 import com.ootruffle.clientmetics.asset.EssentialCatalog;
+import com.ootruffle.clientmetics.compat.ClientTagCompat;
 import com.ootruffle.clientmetics.net.EssentialSocket;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -82,7 +83,17 @@ public final class EssentialCosmeticManager {
         if (local != null) {
             return local;
         }
-        return uuid == null ? null : OUTFITS.get(uuid);
+        if (uuid == null) {
+            return null;
+        }
+        final EssentialSnapshot known = OUTFITS.get(uuid);
+        if (known != null) {
+            return known;
+        }
+        // ClientTag may already hold this player's outfit from its own Essential connection.
+        final Map<String, String> shared = ClientTagCompat.essentialEquipped(uuid);
+        return shared == null || shared.isEmpty() ? null
+                : new EssentialSnapshot(uuid, shared, Collections.<String, JsonArray>emptyMap());
     }
 
     /** Dev only (see DevAutotest): shows an outfit on a player without Essential sending it. */

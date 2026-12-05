@@ -79,6 +79,50 @@ Turn on **LabyMod Cosmetics** in the Clientmetics settings, or set `"labymod": t
   skin online and a built-in skin with the offline fixture. Pets that combine a Minecraft skin and a
   Laby texture, particle emitters, and emotes still need their own rendering support.
 
+## Badlion Client cosmetics
+
+**On by default** (`badlion`). Clientmetics asks Badlion's gateway
+(`launchermessenger.badlion.net`) what nearby players have equipped, in one bulk call. Most lookups
+need no sign-in: the gateway answers public outfits. If it refuses, the mod gets a Badlion JWT the
+way Badlion's launcher does: it asks Lunar's authenticator for a token with the
+`LAUNCHER_BADLION_AUTHENTICATE` initiator, then trades it over Badlion's socket.io connection.
+Nothing of Badlion's is bundled.
+
+- **Drawing:** only capes. Badlion's art is a model atlas (a front design panel and a plain back panel
+  on a display stand), so both panels are baked into the ordinary 22×17 cape layout at the atlas's
+  own scale and drawn by the vanilla cape layer, like Lunar/Dawn/Velo capes. Hats, wings, pets and
+  the other types aren't rendered yet.
+- **Nametag icons** are read for ClientTag; see
+  [clienttag-badlion-nametag-icons.md](docs/clienttag-badlion-nametag-icons.md).
+- **What you own** isn't available: Badlion's gateway reports a player's *equipped* cosmetics, and
+  its native client asks the launcher for the owned list, which isn't exposed. The wardrobe's
+  **Badlion** tab therefore shows your equipped outfit; the cape card toggles your cape locally,
+  while the rest stays read-only and is changed in Badlion's Locker.
+- **Presence:** Badlion only stores outfits, so a cape or icon can be from an earlier session; its
+  gateway has no presence call. The mod therefore shows the equipped Badlion outfit whenever it is
+  available, rather than guessing whether the player is online on Badlion.
+- **A Badlion cape wins the cape slot:** `Cloaks.capeFor` returns it before Lunar/Dawn/Velo/Aurora,
+  the vanilla cape is suppressed while it loads, and LabyMod model capes are skipped for that player.
+- **Badlion's own cape model** (its MD5 mesh and atlas, from the local Badlion install or Badlion's
+  public asset server, cached) is used when it can be loaded, so capes use Badlion's shape and
+  design. If it can't be loaded, the baked vanilla-layout cape is used instead.
+
+## Aurora Client capes
+
+Turn on **Aurora Capes** on the **Clients** tab in OneConfig, or set `"aurora": true` in
+`config/clientmetics/config.json`. Clientmetics sends nearby players' Minecraft UUIDs to
+Aurora's public lookup in multiplayer. In singleplayer, **Show My Own Cosmetics** looks up
+your Minecraft account's equipped cape. Clientmetics refreshes capes every 30 seconds and
+fetches the public catalogue and cape packs as needed. No Aurora account sign-in is required.
+
+Open **Aurora** under **Other Clients** in the wardrobe to preview your available catalogue capes. Click a cape to
+equip it, or click the equipped cape again to remove it. The tab signs in with your existing
+Minecraft session, using a Mojang session proof, and saves the selection to Aurora. Your
+Aurora session is kept in memory while the wardrobe is open.
+
+The vanilla cape renderer shows catalogue capes and their main animation as ordinary textures.
+Aurora's shader effects, wings, and emotes have no renderer here.
+
 ## Cosmetic colours
 
 Clientmetics users can pick a colour for supported Lunar, Dawn, Essential and LabyMod cosmetics they're wearing,
@@ -146,6 +190,14 @@ your inventory. If sign-in fails, the tab can still show your public equipped ou
 
 The wardrobe reads and changes inventory over LabyConnect and closes the connection with the screen.
 Minecraft's access token goes to Mojang through the normal session join.
+
+### Badlion
+
+With `badlion` on, a **Badlion** tab appears under **Other Clients**. It asks Badlion's gateway for
+your own equipped outfit and shows it, with a preview of the whole outfit (capes are drawn; other
+types show "No preview"). Clicking a card does nothing: Badlion's gateway doesn't report which
+cosmetics an account owns, so the tab can't list the ones you could equip. Equip and unequip in
+Badlion's in-game Locker.
 
 ### Essential
 
@@ -242,6 +294,9 @@ Without OneConfig, edit `config/clientmetics/config.json` (read at startup):
 | `dawnDirectory` | `""` | Dawn data folder; empty means `%APPDATA%\.dawn` (or `~/.dawn`) |
 | `essential` | `true` | Show Essential cosmetics and its wardrobe tab (unofficial; see above) |
 | `velo` | `true` | Show Velo Client capes (reads Velo's public online list; no sign-in) |
+| `labymod` | `false` | Show LabyMod cosmetics and its wardrobe tab (opt-in) |
+| `badlion` | `true` | Show Badlion cosmetics (capes) and the Badlion outfit tab (its cape card toggles your cape locally) |
+| `aurora` | `false` | Show Aurora Client capes using public UUID lookups |
 | `showOwn` | `true` | Your own outfit in third person |
 | `showCloaks`, `showHats`, `showBodywear`, `showGeckolib` | `true` | Per type |
 | `animate` | `true` | GeckoLib animations |
@@ -306,6 +361,10 @@ fixture supplies LabyMod assets, and the other enabled wardrobe tabs load as usu
 
 `CLIENTMETICS_AUTOTEST=sneak` wears a few Essential outfits and screenshots each standing and sneaking, from the side and the front (`clientmetics-sneak-*`), then quits.
 
+`CLIENTMETICS_AUTOTEST=badlion-outfit` opens the wardrobe's Badlion tab with a demo cape and hat (no network) and screenshots it (`clientmetics-badlion-wardrobe.png`), then quits.
+
+`CLIENTMETICS_AUTOTEST=badlion-cape` seeds a Badlion cape for the local player in the world and screenshots it from behind and the front (`clientmetics-badlion-cape-*`), then quits. `CLIENTMETICS_BADLION_CAPE_ID` picks the cape (default 1438).
+
 `CLIENTMETICS_AUTOTEST=velo` checks Velo capes: your own cape from a generated local Velo folder (`run/velo-test`, a different colour on each face so a wrong crop or flip shows), then two Velo Store capes downloaded through Velo's API like any other player's. Each is screenshotted from behind, in front and walking (`clientmetics-velo-*`), checked to animate, freed and reloaded, and Velo's live online list is read once. Each check logs `[autotest] PASS` or `FAIL`.
 
 `CLIENTMETICS_AUTOTEST=updater` (best with `-Pclientmetics.devOneConfig=true`) checks the updater against GitHub's real latest release: it pretends to be 1.0.0 installed as a fake jar in `run/updater-test/mods`, screenshots the offer (`clientmetics-updater-*`), downloads and verifies the release as if **Update** were clicked, and quits. Once the game has closed, `run/updater-test/mods` should hold only the release's jar; `run/config/clientmetics/update/update.log` says what the installer did.
@@ -322,4 +381,6 @@ Essential is riskier still: it talks to Essential's connection manager, which Es
 
 Velo is lower risk (only public, unauthenticated endpoints are read), but it's still unofficial and undocumented, and the paths come from reading Velo 1.2.0's code. `-Dclientmetics.veloApi=<url>` points it elsewhere; turn `velo` off to never contact Velo.
 
-Because of this, the first launch asks before anything is loaded or connects. The buttons unlock after a few seconds, and "Not now" keeps the mod idle until the next launch, which asks again. With ClientTag installed, its warning is shown first and this one follows. To skip the prompt (e.g. in a modpack), set `termsNoticeSeen` to `true` and `termsNoticeVersion` to the current notice version (`Consent.NOTICE_VERSION`, now `4`) in `config/clientmetics/config.json`. When the notice changes what's being agreed to, its version goes up and everyone who accepted an older one is asked again.
+Badlion's `HasCosmeticBulk` is answered publicly, so most lookups need no sign-in. If Badlion refuses it, the mod falls back to a Badlion JWT: a Lunar authenticator token traded over Badlion's socket.io connection. Badlion doesn't document any of that, so it may break or be refused. Turn `badlion` off to never contact Badlion.
+
+Because of this, the first launch asks before anything is loaded or connects. The buttons unlock after a few seconds, and "Not now" keeps the mod idle until the next launch, which asks again. With ClientTag installed, its warning is shown first and this one follows. To skip the prompt (e.g. in a modpack), set `termsNoticeSeen` to `true` and `termsNoticeVersion` to the current notice version (`Consent.NOTICE_VERSION`, now `5`) in `config/clientmetics/config.json`. When the notice changes what's being agreed to, its version goes up and everyone who accepted an older one is asked again.

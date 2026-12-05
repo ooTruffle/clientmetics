@@ -42,6 +42,10 @@ public final class DevAutotest {
     /** {@code CLIENTMETICS_AUTOTEST=minime}: Lunar's Mini Me balloon and hat (see {@link MiniMeAutotest}). */
     private static final boolean MINIME = DEV && "minime".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     private static final boolean ESSENTIAL_COLOUR = DEV && "essential-colour".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
+    /** {@code CLIENTMETICS_AUTOTEST=badlion-outfit}: the Badlion wardrobe tab, with demo data and no network. */
+    private static final boolean BADLION_OUTFIT = DEV && "badlion-outfit".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
+    /** {@code CLIENTMETICS_AUTOTEST=badlion-cape}: a Badlion cape in the world, from behind and the front. */
+    private static final boolean BADLION_CAPE = DEV && "badlion-cape".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     private static final String[][] DAWN_OUTFITS = {
             {"hat", "wing", "pet", "boot", "cape"},
             {"face", "back", "arm", "aura"},
@@ -53,6 +57,10 @@ public final class DevAutotest {
 
     private static int step;
     private static int ticks;
+    private static int badlionStep;
+    private static int badlionTicks;
+    private static int badlionCapeStep;
+    private static int badlionCapeTicks;
 
     private DevAutotest() {}
 
@@ -80,6 +88,12 @@ public final class DevAutotest {
         }
         if (UPDATER) {
             UpdaterAutotest.tick();
+        }
+        if (BADLION_OUTFIT) {
+            badlionOutfitTick();
+        }
+        if (BADLION_CAPE) {
+            badlionCapeTick();
         }
         if (!ENABLED) {
             return;
@@ -195,6 +209,122 @@ public final class DevAutotest {
     }
 
     private static Runnable restoreTheme;
+
+    /**
+     * {@code CLIENTMETICS_AUTOTEST=badlion-outfit}: opens the wardrobe on the Badlion tab with a
+     * demo outfit (a cape and a hat, so one card can be previewed and one says "No preview"), then
+     * screenshots it and quits. Nothing is sent to Badlion.
+     */
+    private static void badlionOutfitTick() {
+        final Minecraft mc = Minecraft.getMinecraft();
+        badlionTicks++;
+        Config.get().termsNoticeSeen = true; // In memory only: the notice would cover the screenshot.
+        mc.gameSettings.pauseOnLostFocus = false;
+        switch (badlionStep) {
+            case 0:
+                if (mc.currentScreen instanceof GuiMainMenu && mc.theWorld == null) {
+                    mc.launchIntegratedServer("clientmetics-badlion", "clientmetics-badlion",
+                            new WorldSettings(1234L, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT));
+                    badlionStep++;
+                }
+                break;
+            case 1:
+                if (mc.thePlayer != null && badlionTicks > 80) {
+                    com.ootruffle.clientmetics.asset.BadlionCatalog.load();
+                    com.ootruffle.clientmetics.cosmetic.BadlionAccount.loadDemo(List.of(
+                            com.ootruffle.clientmetics.cosmetic.BadlionCosmetic.demo(1438, "CAPE"),
+                            com.ootruffle.clientmetics.cosmetic.BadlionCosmetic.demo(384, "HAT")));
+                    Clientmetics.LOGGER.info("[autotest] Badlion outfit: {}",
+                            com.ootruffle.clientmetics.cosmetic.BadlionAccount.state().equipped.size());
+                    final com.ootruffle.clientmetics.render.WardrobeSource.Item cape =
+                            com.ootruffle.clientmetics.render.WardrobeSource.BADLION.equipped().stream()
+                                    .filter(i -> "cape".equals(i.category)).findFirst().orElse(null);
+                    if (cape != null) {
+                        final boolean before = Config.get().badlionCape;
+                        com.ootruffle.clientmetics.render.WardrobeSource.BADLION.toggle(cape);
+                        Clientmetics.LOGGER.info("[autotest] cape toggle {} -> {}", before, Config.get().badlionCape);
+                        com.ootruffle.clientmetics.render.WardrobeSource.BADLION.toggle(cape);
+                    }
+                    com.ootruffle.clientmetics.render.WardrobeSource.select(
+                            com.ootruffle.clientmetics.render.WardrobeSource.BADLION);
+                    mc.displayGuiScreen(Clientmetics.wardrobeScreen());
+                    badlionStep++;
+                }
+                break;
+            case 2:
+                if (badlionTicks > 240) { // Let the cape texture download and load.
+                    screenshot(mc, "clientmetics-badlion-wardrobe.png");
+                    badlionStep++;
+                }
+                break;
+            case 3:
+                if (badlionTicks > 260) {
+                    Clientmetics.LOGGER.info("[autotest] done, quitting");
+                    mc.shutdown();
+                }
+                break;
+        }
+    }
+
+    /**
+     * {@code CLIENTMETICS_AUTOTEST=badlion-cape}: seeds a Badlion cape for the local player, then
+     * screenshots it from behind and from the front in the world, exercising the live cape path
+     * ({@code Cloaks.capeFor} → the vanilla cape layer) rather than the wardrobe preview.
+     */
+    private static void badlionCapeTick() {
+        final Minecraft mc = Minecraft.getMinecraft();
+        badlionCapeTicks++;
+        Config.get().termsNoticeSeen = true;
+        mc.gameSettings.pauseOnLostFocus = false;
+        switch (badlionCapeStep) {
+            case 0:
+                if (mc.currentScreen instanceof GuiMainMenu && mc.theWorld == null) {
+                    mc.launchIntegratedServer("clientmetics-badlion-cape", "clientmetics-badlion-cape",
+                            new WorldSettings(1234L, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT));
+                    badlionCapeStep++;
+                }
+                break;
+            case 1:
+                if (mc.thePlayer != null && badlionCapeTicks > 80) {
+                    Config.get().showOwn = true;
+                    com.ootruffle.clientmetics.cosmetic.BadlionCosmeticManager.remember(
+                            mc.thePlayer.getUniqueID(),
+                            List.of(com.ootruffle.clientmetics.cosmetic.BadlionCosmetic.demo(badlionCapeId(), "CAPE")));
+                    mc.gameSettings.hideGUI = false;
+                    mc.gameSettings.thirdPersonView = 1; // Behind.
+                    mc.displayGuiScreen(null);
+                    badlionCapeStep++;
+                }
+                break;
+            case 2:
+                if (badlionCapeTicks > 200) {
+                    screenshot(mc, "clientmetics-badlion-cape-back.png");
+                    mc.gameSettings.thirdPersonView = 2; // Front.
+                    badlionCapeStep++;
+                }
+                break;
+            case 3:
+                if (badlionCapeTicks > 240) {
+                    screenshot(mc, "clientmetics-badlion-cape-front.png");
+                    badlionCapeStep++;
+                }
+                break;
+            case 4:
+                if (badlionCapeTicks > 260) {
+                    Clientmetics.LOGGER.info("[autotest] done, quitting");
+                    mc.shutdown();
+                }
+                break;
+        }
+    }
+
+    private static int badlionCapeId() {
+        try {
+            return Integer.parseInt(System.getenv().getOrDefault("CLIENTMETICS_BADLION_CAPE_ID", "1438"));
+        } catch (NumberFormatException e) {
+            return 1438;
+        }
+    }
 
     private static void dawnTick() {
         final Minecraft mc = Minecraft.getMinecraft();

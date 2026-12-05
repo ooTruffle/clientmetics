@@ -3,12 +3,16 @@ package com.ootruffle.clientmetics.render;
 import com.ootruffle.clientmetics.Config;
 import com.ootruffle.clientmetics.Consent;
 import com.ootruffle.clientmetics.asset.Assets;
+import com.ootruffle.clientmetics.asset.BadlionCatalog;
+import com.ootruffle.clientmetics.asset.BadlionFiles;
 import com.ootruffle.clientmetics.asset.Catalog;
 import com.ootruffle.clientmetics.asset.DawnCatalog;
 import com.ootruffle.clientmetics.asset.EssentialCatalog;
 import com.ootruffle.clientmetics.asset.EssentialFiles;
 import com.ootruffle.clientmetics.asset.LabyModCatalog;
 import com.ootruffle.clientmetics.asset.LabyModFiles;
+import com.ootruffle.clientmetics.cosmetic.BadlionAccount;
+import com.ootruffle.clientmetics.cosmetic.BadlionCosmetic;
 import com.ootruffle.clientmetics.cosmetic.DawnAccount;
 import com.ootruffle.clientmetics.cosmetic.EquippedCosmetic;
 import com.ootruffle.clientmetics.cosmetic.EssentialAccount;
@@ -55,10 +59,17 @@ public abstract class WardrobeSource {
         public final String dawnSlug;
         /** The Essential id, or null for Lunar and Dawn. */
         public final String essentialId;
+        /** The Badlion cosmetic ID, or -1 for every other source. */
+        public final int badlionId;
 
         /** One of this mod's own cosmetics (the bell collar): no card, only its settings. */
         public static Item extra(String key, String name) {
             return new Item(key, name, "", true, true, -1, null, null);
+        }
+
+        /** One Badlion cosmetic (its ID is per type, so the key carries the type too). */
+        public static Item badlion(String key, String name, String category, boolean equipped, boolean drawable, int id) {
+            return new Item(key, key, name, category, equipped, drawable, -1, null, null, id);
         }
 
         Item(String key, String name, String category, boolean equipped, boolean drawable, int lunarId, String dawnSlug) {
@@ -66,11 +77,16 @@ public abstract class WardrobeSource {
         }
 
         Item(String key, String name, String category, boolean equipped, boolean drawable, int lunarId, String dawnSlug, String essentialId) {
-            this(key, key, name, category, equipped, drawable, lunarId, dawnSlug, essentialId);
+            this(key, key, name, category, equipped, drawable, lunarId, dawnSlug, essentialId, -1);
         }
 
         private Item(String key, String colourKey, String name, String category, boolean equipped,
                      boolean drawable, int lunarId, String dawnSlug, String essentialId) {
+            this(key, colourKey, name, category, equipped, drawable, lunarId, dawnSlug, essentialId, -1);
+        }
+
+        private Item(String key, String colourKey, String name, String category, boolean equipped,
+                     boolean drawable, int lunarId, String dawnSlug, String essentialId, int badlionId) {
             this.key = key;
             this.colourKey = colourKey;
             this.name = name;
@@ -80,6 +96,7 @@ public abstract class WardrobeSource {
             this.lunarId = lunarId;
             this.dawnSlug = dawnSlug;
             this.essentialId = essentialId;
+            this.badlionId = badlionId;
         }
     }
 
@@ -87,7 +104,10 @@ public abstract class WardrobeSource {
     public static final WardrobeSource DAWN = new Dawn();
     public static final WardrobeSource ESSENTIAL = new Essential();
     public static final WardrobeSource LABYMOD = new LabyMod();
+    public static final WardrobeSource AURORA = new AuroraWardrobe();
     public static final WardrobeSource LABYMOD_CATALOG = new LabyModCatalogPreview();
+    /** Badlion's equipped outfit (read-only: Badlion doesn't expose what you own). */
+    public static final WardrobeSource BADLION = new Badlion();
     /** This mod's own models, unlocked with the bell collar. */
     public static final WardrobeSource CLIENTMETICS = new Clientmetics();
 
@@ -130,6 +150,12 @@ public abstract class WardrobeSource {
             out.add(LABYMOD);
         } else if (LABYMOD_CATALOG.available()) {
             out.add(LABYMOD_CATALOG);
+        }
+        if (AURORA.available()) {
+            out.add(AURORA);
+        }
+        if (BADLION.available()) {
+            out.add(BADLION);
         }
         if (CLIENTMETICS.available()) {
             out.add(CLIENTMETICS);
@@ -227,6 +253,7 @@ public abstract class WardrobeSource {
         switch (category) {
             case "dragon_wings":
             case "wing":
+            case "wings":
                 return "Wings";
             case "boot":
                 return "Boots";
@@ -832,6 +859,77 @@ public abstract class WardrobeSource {
                 PreviewRenderer.drawLabyMod(entity, preview, PreviewRenderer.framingForLabyMod(item.category, model),
                         x, y, w, h, 0);
             }
+        }
+    }
+
+    // ---- Badlion ----
+
+    /**
+     * What Badlion says you're wearing. Badlion's gateway reports an account's equipped cosmetics,
+     * not the ones it owns, so the grid is the equipped outfit. The cape itself can be toggled on
+     * and off locally (it is drawn by this mod); everything else stays read-only and is changed in
+     * Badlion's Locker.
+     */
+    private static final class Badlion extends WardrobeSource {
+        @Override public String name() { return "Badlion"; }
+        @Override public boolean available() { return BadlionAccount.available(); }
+        @Override protected Object state() {
+            return java.util.Arrays.asList(BadlionAccount.state(), Config.get().badlionCape);
+        }
+        @Override public String status() { return BadlionAccount.status(); }
+        @Override public boolean busy() { return BadlionAccount.busy(); }
+        @Override public void refresh() { BadlionAccount.refresh(); }
+        @Override public void onWardrobeClosed() { BadlionAccount.clear(); }
+        @Override public boolean canToggle() { return true; }
+        @Override public boolean canToggle(Item item) {
+            return item.badlionId > 0 && "cape".equals(item.category);
+        }
+        @Override public boolean hasSettings() { return false; }
+        @Override public int ownedCount() { return equipped().size(); }
+
+        @Override public void toggle(Item item) {
+            if (!canToggle(item)) {
+                return;
+            }
+            final Config config = Config.get();
+            config.badlionCape = !config.badlionCape;
+            Config.save();
+        }
+
+        @Override
+        protected void build(Object raw, List<Item> owned, List<Item> equipped) {
+            final Object value = raw instanceof java.util.List ? ((java.util.List<?>) raw).get(0) : raw;
+            final BadlionAccount.State snapshot = (BadlionAccount.State) value;
+            final BadlionCatalog catalog = BadlionCatalog.get();
+            for (BadlionCosmetic cosmetic : snapshot.equipped) {
+                final String type = cosmetic.type == null ? "" : cosmetic.type.toLowerCase(java.util.Locale.ROOT);
+                final String known = catalog == null ? null : catalog.name(cosmetic.type, cosmetic.id);
+                final String name = known != null ? known
+                        : (type.isEmpty() ? "Cosmetic" : pretty(type)) + " #" + cosmetic.id;
+                final boolean cape = cosmetic.isCape() && cosmetic.id > 0;
+                final boolean on = !cape || Config.get().badlionCape;
+                final Item item = Item.badlion("badlion:" + type + ":" + cosmetic.id, name, type, on, cape, cosmetic.id);
+                owned.add(item);
+                if (on) {
+                    equipped.add(item);
+                }
+            }
+        }
+
+        @Override
+        public void drawOutfit(EntityLivingBase entity, int x, int y, int w, int h, float yaw) {
+            final BadlionAccount.State snapshot = BadlionAccount.state();
+            PreviewRenderer.drawBadlionCape(entity, snapshot == null ? null : snapshot.cape(),
+                    PreviewRenderer.FULL, x, y, w, h, yaw);
+        }
+
+        @Override
+        public void drawItem(EntityLivingBase entity, Item item, int x, int y, int w, int h) {
+            if (!item.drawable || item.badlionId <= 0) {
+                return;
+            }
+            PreviewRenderer.drawBadlionCape(entity, BadlionFiles.capePath(item.badlionId),
+                    PreviewRenderer.BACK, x, y, w, h, 0);
         }
     }
 

@@ -48,7 +48,7 @@ public final class PreviewRenderer {
     public static final Framing FULL = new Framing(0.52f, 0.86f, 25);
     private static final Framing HEAD = new Framing(0.9f, 2.2f, 30);
     private static final Framing TORSO = new Framing(0.6f, 1.8f, 20);
-    private static final Framing BACK = new Framing(0.62f, 1.35f, 205);
+    public static final Framing BACK = new Framing(0.62f, 1.35f, 205);
     private static final Framing WINGS = new Framing(0.62f, 1.05f, 215);
     private static final Framing FEET = new Framing(0.15f, 2.4f, 30);
     private static final Framing PET = new Framing(0.7f, 1.2f, 35);
@@ -71,6 +71,10 @@ public final class PreviewRenderer {
     private static UUID overrideFor;
     record LabyModPreview(List<LabyModCatalog.Item> models, String cape) {}
     private static LabyModPreview labymodOverride;
+    private static boolean auroraPreview;
+    private static String auroraCape;
+    private static boolean badlionPreview;
+    private static String badlionCape;
     private static boolean rendering;
     /** This mod's own models (by {@link WardrobeSource.Item#key}) to draw instead of the config's, or null. */
     private static java.util.Set<String> ownOverride;
@@ -96,7 +100,7 @@ public final class PreviewRenderer {
 
     /** The Essential outfit to draw for this player, or null if they aren't known to be on Essential. */
     public static EssentialSnapshot essentialOutfitFor(UUID uuid) {
-        if (labyModPreview(uuid) != null) {
+        if (labyModPreview(uuid) != null || isAuroraPreview(uuid) || isBadlionPreview(uuid)) {
             return null;
         }
         if (essentialOverride != null && uuid != null && uuid.equals(overrideFor)) {
@@ -134,6 +138,46 @@ public final class PreviewRenderer {
 
     static LabyModPreview labyModPreview(UUID uuid) {
         return uuid != null && uuid.equals(overrideFor) ? labymodOverride : null;
+    }
+
+    static boolean isAuroraPreview(UUID uuid) {
+        return auroraPreview && uuid != null && uuid.equals(overrideFor);
+    }
+
+    static String auroraCape() {
+        return auroraCape;
+    }
+
+    static boolean isBadlionPreview(UUID uuid) {
+        return badlionPreview && uuid != null && uuid.equals(overrideFor);
+    }
+
+    static String badlionCape() {
+        return badlionCape;
+    }
+
+    static void drawBadlionCape(EntityLivingBase entity, String cape, Framing framing,
+                                int x, int y, int w, int h, float yaw) {
+        badlionPreview = true;
+        badlionCape = cape;
+        try {
+            drawOwn(entity, Collections.emptySet(), framing, x, y, w, h, yaw);
+        } finally {
+            badlionPreview = false;
+            badlionCape = null;
+        }
+    }
+
+    static void drawAuroraCape(EntityLivingBase entity, String cape, Framing framing,
+                               int x, int y, int w, int h, float yaw) {
+        auroraPreview = true;
+        auroraCape = cape;
+        try {
+            drawOwn(entity, Collections.emptySet(), framing, x, y, w, h, yaw);
+        } finally {
+            auroraPreview = false;
+            auroraCape = null;
+        }
     }
 
     static void drawLabyMod(EntityLivingBase entity, LabyModPreview outfit, Framing framing,

@@ -295,6 +295,8 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
     override fun onGuiClosed() {
         super.onGuiClosed()
         WardrobeSource.LABYMOD.onWardrobeClosed()
+        WardrobeSource.AURORA.onWardrobeClosed()
+        WardrobeSource.BADLION.onWardrobeClosed()
         WardrobeSource.LABYMOD_CATALOG.onWardrobeClosed()
         for (t in thumbs.values) t.target?.dispose()
         thumbs.clear()
@@ -578,15 +580,21 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                             NavEntry("settings", "Clientmetics Settings", false) { OneConfigCompat.openSettings() }
                         }
                     }
-                    NavSection("Accounts") {
-                        for (s in view.sources) {
-                            NavEntry(
-                                when {
-                                    s === WardrobeSource.DAWN -> "sun"
-                                    s === WardrobeSource.CLIENTMETICS -> "star"
-                                    else -> "moon"
-                                },
-                                s.name(), s === view.source) { onSource(s) }
+                    val (otherClients, accounts) = view.sources.partition {
+                        it === WardrobeSource.AURORA || it === WardrobeSource.BADLION
+                    }
+                    if (accounts.isNotEmpty()) {
+                        NavSection("Accounts") {
+                            for (source in accounts) {
+                                SourceEntry(source, view.source, onSource)
+                            }
+                        }
+                    }
+                    if (otherClients.isNotEmpty()) {
+                        NavSection("Other Clients") {
+                            for (source in otherClients) {
+                                SourceEntry(source, view.source, onSource)
+                            }
                         }
                     }
                     if (oneConfig) {
@@ -598,6 +606,19 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             }
             AccountFooter(view)
         }
+    }
+
+    @Composable
+    private fun SourceEntry(source: WardrobeSource, selected: WardrobeSource, onSource: (WardrobeSource) -> Unit) {
+        val icon = when (source) {
+            WardrobeSource.DAWN -> "sun"
+            WardrobeSource.ESSENTIAL -> "essential"
+            WardrobeSource.LABYMOD, WardrobeSource.LABYMOD_CATALOG -> "labymod"
+            WardrobeSource.BADLION -> "badlion"
+            WardrobeSource.CLIENTMETICS -> "star"
+            else -> "moon"
+        }
+        NavEntry(icon, source.name(), source === selected) { onSource(source) }
     }
 
     @Composable
@@ -906,7 +927,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 // This mod's own cosmetics, listed with every source once the colour server grants them.
-                val extras = if (view.source !== WardrobeSource.LABYMOD && view.source !== WardrobeSource.LABYMOD_CATALOG && view.source.canToggle() && Config.get().recolours && Recolours.granted(Recolours.BELL_COLLAR)) {
+                val extras = if (view.source !== WardrobeSource.AURORA && view.source !== WardrobeSource.LABYMOD && view.source !== WardrobeSource.LABYMOD_CATALOG && view.source.canToggle() && Config.get().recolours && Recolours.granted(Recolours.BELL_COLLAR)) {
                     listOf(WardrobeSource.Item.extra(Recolours.BELL_COLLAR_KEY, "Bell Collar"))
                 } else {
                     emptyList()
@@ -1061,6 +1082,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
 
     private fun canColour(source: WardrobeSource, item: WardrobeSource.Item): Boolean =
         Config.get().recolours && when (source) {
+            WardrobeSource.AURORA -> false
             WardrobeSource.LABYMOD, WardrobeSource.LABYMOD_CATALOG -> item.drawable
             else -> source.canToggle()
         }

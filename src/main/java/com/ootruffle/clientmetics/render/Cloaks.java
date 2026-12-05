@@ -7,6 +7,8 @@ import com.ootruffle.clientmetics.asset.DawnCatalog;
 import com.ootruffle.clientmetics.asset.DawnFiles;
 import com.ootruffle.clientmetics.asset.EssentialCatalog;
 import com.ootruffle.clientmetics.asset.Textures;
+import com.ootruffle.clientmetics.cosmetic.AuroraCosmeticManager;
+import com.ootruffle.clientmetics.cosmetic.BadlionCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.EquippedCosmetic;
 import com.ootruffle.clientmetics.cosmetic.LabyModCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.EssentialSnapshot;
@@ -37,6 +39,14 @@ public final class Cloaks {
         if (!config.enabled || uuid == null) {
             return null;
         }
+        if (PreviewRenderer.isBadlionPreview(uuid)) {
+            final String cape = PreviewRenderer.badlionCape();
+            return cape == null ? null : Textures.get(cape, Textures.Kind.CLOAK);
+        }
+        if (PreviewRenderer.isAuroraPreview(uuid)) {
+            final String cape = PreviewRenderer.auroraCape();
+            return cape == null ? null : Textures.get(cape, Textures.Kind.CLOAK);
+        }
         final var preview = PreviewRenderer.labyModPreview(uuid);
         if (preview != null) {
             return preview.cape() == null || preview.models().stream().anyMatch(LabyModRenderer::hasRenderableCape)
@@ -45,6 +55,11 @@ public final class Cloaks {
         }
         if (!config.showCloaks) {
             return null;
+        }
+        final String badlion = config.badlionOn() && !PreviewRenderer.isPreviewing()
+                ? BadlionCosmeticManager.cape(uuid) : null;
+        if (badlion != null) {
+            return Textures.get(badlion, Textures.Kind.CLOAK);
         }
         if (catalog != null && config.lunarOn()) {
             for (EquippedCosmetic cosmetic : PreviewRenderer.outfitFor(uuid)) {
@@ -75,9 +90,23 @@ public final class Cloaks {
         if (velo != null) {
             return Textures.get(velo, Textures.Kind.CLOAK);
         }
-        final String labymod = PreviewRenderer.isRendering() || hasLabyModelCape(uuid) ? null : LabyModCosmeticManager.cape(uuid);
-        return labymod == null ? null : Textures.get(labymod, Textures.Kind.CLOAK,
-                Recolours.colour(uuid, Recolours.labyModKey(0)));
+        if (PreviewRenderer.isRendering() || hasLabyModelCape(uuid)) {
+            return null;
+        }
+        final String labymod = LabyModCosmeticManager.cape(uuid);
+        if (labymod != null) {
+            return Textures.get(labymod, Textures.Kind.CLOAK, Recolours.colour(uuid, Recolours.labyModKey(0)));
+        }
+        final String aurora = config.termsNoticeSeen && config.auroraOn() && !PreviewRenderer.isPreviewing()
+                ? AuroraCosmeticManager.cape(uuid) : null;
+        return aurora == null ? null : Textures.get(aurora, Textures.Kind.CLOAK);
+    }
+
+    /** Whether this player has a Badlion cape equipped: it takes priority over every other cape. */
+    public static boolean hasBadlionCape(UUID uuid) {
+        final Config config = Config.get();
+        return config.enabled && config.badlionOn() && config.showCloaks && uuid != null
+                && BadlionCosmeticManager.capeCosmetic(uuid) != null;
     }
 
     private static boolean hasLabyModelCape(UUID uuid) {
@@ -130,6 +159,10 @@ public final class Cloaks {
         final Config config = Config.get();
         if (!config.enabled || !config.showCloaks || uuid == null) {
             return false;
+        }
+        // A Badlion cape owns the slot: don't fall back to the vanilla cape while it loads.
+        if (hasBadlionCape(uuid)) {
+            return true;
         }
         if (!PreviewRenderer.isRendering() && hasLabyModelCape(uuid)) {
             return true;
