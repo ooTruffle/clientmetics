@@ -554,6 +554,12 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
             GlStateManager.translate(0, SNEAK_DROP, 0);
         }
         (head ? model.bipedHead : model.bipedBody).postRender(0.0625F);
+        if (settings.transformations.size() == 0) {
+            placeLunarObj(player, settings, obj, cosmetic, head, helmet);
+            obj.render();
+            GlStateManager.popMatrix();
+            return;
+        }
         if (head && cosmetic.hatHeightOffset != 0) {
             float offset = cosmetic.hatHeightOffset;
             if (settings.minHeightOffset < settings.maxHeightOffset) {
@@ -570,6 +576,42 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
         applyTransforms(settings.transformations, helmet, player.isWearing(EnumPlayerModelParts.HAT));
         obj.render();
         GlStateManager.popMatrix();
+    }
+
+    /**
+     * Lunar's current placement, used when {@code hats.json} / {@code bodywear.json} give no
+     * {@code transformations} (Lunar dropped them in December 2026): the OBJ is already in the
+     * bone's space, Y up, so after the bone only the armour adjustments and the hat height apply,
+     * then a flip into Minecraft's Y-down, X-mirrored model axes.
+     */
+    private static void placeLunarObj(AbstractClientPlayer player, Catalog.ModelSettings settings, ObjModel obj,
+                                      EquippedCosmetic cosmetic, boolean head, boolean helmet) {
+        if (head) {
+            // Over a helmet, grown about the helmet's middle so it sits on the helmet instead of in it.
+            if (helmet) {
+                GlStateManager.translate(0, -0.25F, 0);
+                GlStateManager.scale(1.25F, 1.25F, 1.25F);
+                GlStateManager.translate(0, 0.25F, 0);
+            }
+            float offset = cosmetic.hatHeightOffset;
+            if (offset != 0) {
+                if (settings.minHeightOffset < settings.maxHeightOffset) {
+                    offset = MathHelper.clamp_float(offset, settings.minHeightOffset, settings.maxHeightOffset);
+                }
+                GlStateManager.translate(0, -offset * 0.1F, 0); // Up is -Y here.
+            }
+        } else if (player.getCurrentArmor(2) != null) {
+            // Over a chestplate: pushed out the way the model faces, or widened if it goes all round.
+            final float middle = (obj.minZ + obj.maxZ) / 2;
+            if (middle > 0.015625F) {
+                GlStateManager.translate(0, 0, 0.0625F);
+            } else if (obj.minZ < -0.125F && obj.maxZ > 0.125F) {
+                GlStateManager.scale(1.25F, 1.0F, 1.5F);
+            } else {
+                GlStateManager.translate(0, 0, -0.0625F);
+            }
+        }
+        GlStateManager.scale(-1, -1, 1);
     }
 
     /**

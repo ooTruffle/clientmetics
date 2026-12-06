@@ -59,10 +59,15 @@ public final class Catalog {
         public final float minHeightOffset;
         public final float maxHeightOffset;
 
-        ModelSettings(String name, JsonObject json) {
+        /**
+         * {@code defaultType} is the file it came from (HATS or BODYWEAR). Lunar's current files
+         * leave {@code cosmeticType} out, and {@code bodyPart} too unless it differs from the
+         * file's own (HEAD for hats, BODY for bodywear).
+         */
+        ModelSettings(String name, JsonObject json, String defaultType) {
             this.name = name;
-            this.bodyPart = str(json, "bodyPart", "HEAD");
-            this.cosmeticType = str(json, "cosmeticType", "HATS");
+            this.cosmeticType = str(json, "cosmeticType", defaultType);
+            this.bodyPart = str(json, "bodyPart", "HATS".equalsIgnoreCase(this.cosmeticType) ? "HEAD" : "BODY");
             this.transformations = json.has("transformations") && json.get("transformations").isJsonArray()
                     ? json.getAsJsonArray("transformations") : new JsonArray();
             float min = 0;
@@ -184,9 +189,11 @@ public final class Catalog {
             for (String file : new String[]{"hats.json", "bodywear.json"}) {
                 final Path p = dir.resolve("cosmetics").resolve("indexes").resolve(file);
                 if (Files.isRegularFile(p)) {
+                    final String type = file.equals("hats.json") ? "HATS" : "BODYWEAR";
                     for (Map.Entry<String, JsonElement> m : readJson(p).getAsJsonObject().entrySet()) {
-                        if (m.getValue().isJsonObject()) {
-                            models.put(m.getKey(), new ModelSettings(m.getKey(), m.getValue().getAsJsonObject()));
+                        // A few (catglasses, batglasses) are in both files; their model is in hats/.
+                        if (m.getValue().isJsonObject() && !models.containsKey(m.getKey())) {
+                            models.put(m.getKey(), new ModelSettings(m.getKey(), m.getValue().getAsJsonObject(), type));
                         }
                     }
                 }

@@ -113,10 +113,15 @@ public final class Cloaks {
         return aurora == null ? null : Textures.get(aurora, Textures.Kind.CLOAK);
     }
 
-    /** Whether this player has a Badlion cape equipped: it takes priority over every other cape. */
+    /**
+     * Whether this player has a Badlion cape equipped: it takes priority over every other cape.
+     * Never in a wardrobe preview: the preview picks the cape there (a Badlion preview's goes
+     * through {@link #capeFor} as a flat texture), so the equipped one mustn't replace it.
+     */
     public static boolean hasBadlionCape(UUID uuid) {
         final Config config = Config.get();
         return config.enabled && config.badlionOn() && config.showCloaks && uuid != null
+                && !PreviewRenderer.isRendering()
                 && !hasServerCape(uuid) && BadlionCosmeticManager.capeCosmetic(uuid) != null;
     }
 

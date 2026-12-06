@@ -20,9 +20,20 @@ public final class ObjModel {
     /** Triangles as 3 x (x, y, z, u, v, nx, ny, nz). */
     private final float[] vertices;
     private int displayList = -1;
+    /** The model's extent along Z (in the file's own axes), or 0 for an empty model. */
+    public final float minZ;
+    public final float maxZ;
 
     private ObjModel(float[] vertices) {
         this.vertices = vertices;
+        float min = Float.POSITIVE_INFINITY;
+        float max = Float.NEGATIVE_INFINITY;
+        for (int i = 2; i < vertices.length; i += 8) {
+            min = Math.min(min, vertices[i]);
+            max = Math.max(max, vertices[i]);
+        }
+        this.minZ = min <= max ? min : 0;
+        this.maxZ = min <= max ? max : 0;
     }
 
     public static ObjModel parse(byte[] data) {
