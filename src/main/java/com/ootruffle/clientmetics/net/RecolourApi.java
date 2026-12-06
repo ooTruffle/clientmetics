@@ -64,7 +64,32 @@ public final class RecolourApi {
     }
 
     /** A cape uploaded to the server: fetched from {@code /v1/capes/<id>.png}, checked against its SHA-256. */
-    public record Cape(String id, String name, String hash, int fps) {}
+    /**
+     * {@code variantOf}: the id of the cape this is a variant of (they share a wardrobe card), or null.
+     * {@code recolourable}: players may pick its colours, synced under {@link #colourKey(int)}.
+     * {@code mask}: the SHA-256 of its recolour mask (each colour in it a section), or null to
+     * recolour the whole cape as one. {@code swatch}: the colour (RGB) of its icon on a wardrobe card
+     * with variants, or -1 for the average of its outside.
+     */
+    public record Cape(String id, String name, String hash, int fps, String variantOf, boolean recolourable, String mask,
+                       int swatch) {
+        /** The RGB of a {@code #rrggbb} icon colour, or -1. */
+        public static int swatchOf(String text) {
+            return text != null && text.matches("#[0-9a-fA-F]{6}") ? Integer.parseInt(text.substring(1), 16) : -1;
+        }
+
+        /** The most sections a mask has (more colours in it are left alone). */
+        public static final int MAX_SECTIONS = 8;
+
+        /**
+         * The key this section's colour is synced under (the whole cape's is section 0's). It goes
+         * by the main cape, so its variants share their colours.
+         */
+        public String colourKey(int section) {
+            final String base = "cmcape:" + (variantOf != null ? variantOf : id);
+            return section == 0 ? base : base + "~" + section;
+        }
+    }
 
     /**
      * Another cosmetic uploaded to the server: a Blockbench model ({@code geo}), an OBJ ({@code obj}),
@@ -261,8 +286,17 @@ public final class RecolourApi {
         }
         final String nameText = name != null && name.isJsonPrimitive() && !name.getAsString().isBlank()
                 ? name.getAsString() : idText;
+        final JsonElement variantOf = cape.get("variantOf");
+        final String main = variantOf != null && variantOf.isJsonPrimitive() && variantOf.getAsString().matches("[a-z0-9_-]{1,32}")
+                ? variantOf.getAsString() : null;
+        final JsonElement recolourable = cape.get("recolourable");
+        final JsonElement mask = cape.get("mask");
+        final JsonElement swatch = cape.get("swatch");
         return new Cape(idText, nameText.length() > 48 ? nameText.substring(0, 48) : nameText, hashText,
-                Math.max(1, Math.min(60, rate)));
+                Math.max(1, Math.min(60, rate)), main,
+                recolourable != null && recolourable.isJsonPrimitive() && recolourable.getAsBoolean(),
+                mask != null && mask.isJsonPrimitive() && mask.getAsString().matches("[0-9a-f]{64}") ? mask.getAsString() : null,
+                swatch != null && swatch.isJsonPrimitive() ? Cape.swatchOf(swatch.getAsString()) : -1);
     }
 
     private static final java.util.Set<String> ITEM_TYPES = java.util.Set.of("geo", "obj", "elytra", "collar", "plush");
@@ -372,6 +406,11 @@ public final class RecolourApi {
     /** Downloads an uploaded cape's PNG. */
     public static byte[] capePng(String id) throws IOException {
         return get("/v1/capes/" + id + ".png");
+    }
+
+    /** A cape's recolour mask, from {@code /v1/capes/<id>.mask.png}. */
+    public static byte[] capeMaskPng(String id) throws IOException {
+        return get("/v1/capes/" + id + ".mask.png");
     }
 
     /** The server's own cosmetic files: name -> SHA-256. */

@@ -68,20 +68,41 @@ public final class Recolour {
         if (changing == 0) {
             return false;
         }
-        apply(new BufferedImage[]{base}, rgb, mask);
+        apply(new BufferedImage[]{base}, rgb, new boolean[][]{mask});
         return true;
     }
 
-    /** {@link #apply(BufferedImage[], int)}, only on the pixels {@code mask} marks (one frame), or all if null. */
-    private static void apply(BufferedImage[] frames, int rgb, boolean[] mask) {
+    /**
+     * {@link #apply(BufferedImage[], int)}, only on the pixels {@code masks} marks (one mask per frame,
+     * indexed {@code y * width + x}), or all of them if it's null. The main colour comes from the
+     * marked pixels of every frame together.
+     */
+    public static void apply(BufferedImage[] frames, int rgb, boolean[][] masks) {
+        apply(frames, rgb, masks, false);
+    }
+
+    /**
+     * {@link #apply(BufferedImage[], int, boolean[][])}, but a grey part (black, white or anything
+     * between) takes the picked colour itself, its shading kept around the picked brightness: for
+     * the parts of a cape's recolour mask, which are meant to be the picked colour whatever shade
+     * they were drawn in. The usual tint keeps each pixel's brightness, so black would stay black.
+     */
+    public static void fill(BufferedImage[] frames, int rgb, boolean[][] masks) {
+        apply(frames, rgb, masks, true);
+    }
+
+    private static void apply(BufferedImage[] frames, int rgb, boolean[][] masks, boolean fill) {
         final float[] target = Color.RGBtoHSB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, null);
         // The main hue, as a weighted average around the colour wheel (so red at 0.99 and 0.01 averages to red).
         double x = 0;
         double y = 0;
         long opaque = 0;
         long coloured = 0;
+        double brightnessSum = 0;
         final float[] hsb = new float[3];
-        for (BufferedImage frame : frames) {
+        for (int f = 0; f < frames.length; f++) {
+            final BufferedImage frame = frames[f];
+            final boolean[] mask = masks == null ? null : masks[Math.min(f, masks.length - 1)];
             if (frame == null) {
                 continue;
             }
@@ -98,6 +119,7 @@ public final class Recolour {
                     }
                     opaque++;
                     Color.RGBtoHSB((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF, hsb);
+                    brightnessSum += hsb[2];
                     if (hsb[1] >= MIN_SATURATION && hsb[2] >= MIN_BRIGHTNESS) {
                         coloured++;
                         final double weight = hsb[1] * hsb[2];
@@ -113,7 +135,11 @@ public final class Recolour {
         }
         final boolean tint = coloured < opaque * MIN_COLOURED_SHARE || (x == 0 && y == 0);
         final float shift = tint ? 0 : target[0] - (float) (Math.atan2(y, x) / (2 * Math.PI));
-        for (BufferedImage frame : frames) {
+        // Filling a grey part: its average brightness moves to the picked colour's.
+        final float lift = target[2] - (float) (brightnessSum / opaque);
+        for (int f = 0; f < frames.length; f++) {
+            final BufferedImage frame = frames[f];
+            final boolean[] mask = masks == null ? null : masks[Math.min(f, masks.length - 1)];
             if (frame == null) {
                 continue;
             }
@@ -139,8 +165,9 @@ public final class Recolour {
                         hue = hsb[0] + shift; // HSBtoRGB wraps hues outside 0-1.
                         saturation = hsb[1] * target[1];
                     }
-                    final float brightness = hsb[2] * target[2];
-                    final int out = Color.HSBtoRGB(hue, clamp(saturation), clamp(brightness)) & 0xFFFFFF;
+                    final float brightness = fill && tint ? hsb[2] + lift : hsb[2] * target[2];
+                    final float filledSaturation = fill && tint ? target[1] : saturation;
+                    final int out = Color.HSBtoRGB(hue, clamp(filledSaturation), clamp(brightness)) & 0xFFFFFF;
                     frame.setRGB(px, py, (alpha << 24) | out);
                 }
             }

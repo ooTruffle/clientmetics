@@ -834,7 +834,45 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 )
             }
             EquippedDot(equipped, Modifier.align(Alignment.TopEnd).padding(11.dp))
+            if (source === WardrobeSource.CLIENTMETICS) {
+                val variants = WardrobeSource.capeVariants(entry)
+                if (variants.isNotEmpty()) {
+                    // A cape's variants down its right edge: click one to wear it.
+                    Column(
+                        Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = CardFooter),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        for (cape in variants) VariantIcon(cape, com.ootruffle.clientmetics.asset.ServerCapes.path(cape) == entry.key, !busy)
+                    }
+                }
+            }
         }
+    }
+
+    /** One cape variant's icon on its card: a swatch of its colour, outlined while it's the one the card shows. */
+    @Composable
+    private fun VariantIcon(cape: RecolourApi.Cape, worn: Boolean, enabled: Boolean) {
+        val theme = LocalTheme.current
+        val interaction = rememberInteractionSource()
+        val rgb by produceState(-1, cape.hash()) {
+            while (true) {
+                value = com.ootruffle.clientmetics.asset.ServerCapes.swatch(cape)
+                if (value >= 0) break
+                delay(250)
+            }
+        }
+        val shape = RoundedCornerShape(4.dp)
+        Box(
+            Modifier.size(16.dp)
+                .clip(shape)
+                .background(if (rgb >= 0) Color(0xFF000000.toInt() or rgb) else theme.componentBackground, shape)
+                .border(if (worn) 2.dp else 1.dp, if (worn) theme.accentTextColor else theme.borderColor, shape)
+                .onClick(interaction, enabled) {
+                    WardrobeSource.pickCapeVariant(cape)
+                    if (selected != null) selected = com.ootruffle.clientmetics.asset.ServerCapes.path(cape)
+                }
+                .pointerHoverIcon(PointerIcon.Hand),
+        )
     }
 
     /** The mod card's soft vignette, and the accent glow along the bottom while equipped. */
@@ -1069,11 +1107,18 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
 
     /**
      * Whether equipped cosmetics of this source have a settings panel: Lunar's own settings, or a
-     * colour. On the Clientmetics tab only a bell collar has one.
+     * colour. On the Clientmetics tab, a bell collar (jingle, colour) and a cape with variants or
+     * that's recolourable.
      */
     private fun hasSettings(source: WardrobeSource, item: WardrobeSource.Item): Boolean =
-        if (source === WardrobeSource.CLIENTMETICS) collarOf(item) != null
+        if (source === WardrobeSource.CLIENTMETICS) collarOf(item) != null || WardrobeSource.capeVariants(item).isNotEmpty() ||
+            recolourableCape(item) != null
         else source.hasSettings() && source.canToggle() || canColour(source, item)
+
+    /** The recolourable server cape this card shows, or null. */
+    private fun recolourableCape(item: WardrobeSource.Item): RecolourApi.Cape? =
+        if (!Config.get().recolours) null
+        else Recolours.availableCapes().firstOrNull { it.recolourable() && com.ootruffle.clientmetics.asset.ServerCapes.path(it) == item.key }
 
     /** The uploaded bell collar this card is, or null. */
     private fun collarOf(item: WardrobeSource.Item): RecolourApi.Item? =
@@ -1097,7 +1142,38 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             IconButton("left-arrow", 16.dp) { selected = null }
             Label(item.name, 13.sp, theme.textColor, FontWeight.Medium, maxLines = 1)
         }
+        val variants = if (view.source === WardrobeSource.CLIENTMETICS) WardrobeSource.capeVariants(item) else emptyList()
+        if (variants.isNotEmpty()) {
+            // A cape with variants: which one you wear (the card follows it).
+            Label("VARIANT", 11.sp, theme.textColorSecondary, FontWeight.Medium)
+            val worn = Config.get().serverCape
+            for (cape in variants) {
+                CheckRow(cape.name(), "variant-" + cape.id(), cape.id() == worn) {
+                    if (cape.id() != worn) {
+                        WardrobeSource.pickCapeVariant(cape)
+                        selected = com.ootruffle.clientmetics.asset.ServerCapes.path(cape)
+                    }
+                }
+            }
+        }
         if (view.source === WardrobeSource.CLIENTMETICS) {
+            val cape = recolourableCape(item)
+            if (cape != null) {
+                // A recolourable cape: each section's colour (shared by its variants), which everyone sees.
+                val sections by produceState(com.ootruffle.clientmetics.asset.ServerCapes.sections(cape), cape) {
+                    while (value < 0) {
+                        delay(250)
+                        value = com.ootruffle.clientmetics.asset.ServerCapes.sections(cape)
+                    }
+                }
+                when {
+                    sections < 0 -> Label("Loading its colours...", 12.sp, theme.textColorSecondary)
+                    sections == 1 -> ColourSetting(cape.colourKey(0))
+                    else -> { for (i in 0 until sections) ColourSetting(cape.colourKey(i), "Part ${i + 1}") }
+                }
+                return
+            }
+            if (variants.isNotEmpty()) return
             // A bell collar: whether yours jingles (for everyone), and the strap's colour.
             val config = Config.get()
             CheckRow("Jingle", "jingle", config.bellJingle) {
@@ -1238,7 +1314,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
      * colours back. A drag is saved when it ends, so it doesn't make a texture for every hue on the way.
      */
     @Composable
-    private fun ColourSetting(key: String) {
+    private fun ColourSetting(key: String, label: String = "Colour") {
         val theme = LocalTheme.current
         var saved by remember(key) { mutableStateOf(Recolours.own(key)) }
         var dragging by remember(key) { mutableStateOf<Float?>(null) }
@@ -1255,7 +1331,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
         val current = saved
         val shownHue = drag ?: current?.let { hueOf(it) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label("Colour", 13.sp, theme.textColorSecondary)
+            Label(label, 13.sp, theme.textColorSecondary)
             Box(
                 Modifier.size(14.dp).clip(theme.checkBoxShape)
                     .background(

@@ -69,6 +69,32 @@ A cape is a PNG in the vanilla cape layout: 64x32, or any multiple of it (128x64
 For an animated cape, stack the frames top to bottom (a 128x256 PNG is four 128x64 frames).
 At most 2048 wide, 64 frames and 2 MB.
 
+A cape can have **variants** (other colours of it, say): each is a cape of its own, with its own PNG,
+name, frames per second and **Enabled** switch, but it goes by its main cape's access, and the
+wardrobe shows the cape and its variants as one card, with an icon for each down its side (and a
+list in its settings) to pick which. Set **Variant of** when uploading, or on a cape that has none
+of its own. Deleting a main cape makes its variants capes of their own, open to the same players.
+Mod versions before this list variants as capes of their own. Each icon is the average colour of
+that cape's outside unless you set an **Icon** colour (on the variant, or "own icon" on the main
+cape under its variants); **Auto** goes back to the average.
+
+A cape can be **recolourable**: players pick its colours in the wardrobe, and everyone sees them,
+so one cape can stand in for a variant per colour. Turn on **Recolourable** to recolour the whole
+cape as one. For parts that recolour on their own, upload a **recolour mask** on the cape's card: a
+PNG the size of one frame (or of the whole cape, for a mask per frame), with each part painted in
+its own flat colour and everything else transparent. Each colour is a section, with its own colour
+picker, numbered by where it first shows up row by row (8 at most). Shades close to each other
+count as one colour, so anti-aliased edges are fine, but give different parts clearly different
+colours (red, blue, green ...). A part drawn in black, white or grey on the cape takes the picked
+colour itself (keeping its shading); a coloured part has its hue turned to the picked one. Uploading a mask turns
+Recolourable on. Masks are saved next to the PNG as `<id>.mask.png`.
+
+Variants work on top of this: a variant with no mask of its own uses its main cape's (if it's the
+same size), is recolourable while its main cape is, and shares the main cape's colours, so
+switching variants keeps your colours. Colours sync under `cmcape:<main id>` (the first section)
+and `cmcape:<main id>~<n>` (section n+1). Mod versions before this show recolourable capes in their
+own colours.
+
 ### The admin page
 
 Set `ADMIN_PASSWORD` where the server runs and open `https://clientmetics.fluffykiwi.net/admin`.
@@ -76,7 +102,9 @@ The browser asks for a username and password: any username, and that password. T
 remembers it until you close it. Besides the Clientmetics cosmetics above, the page manages capes.
 From there you can:
 
-- upload a cape (drag in a PNG) with a preview of its front and each frame
+- upload a cape (drag in a PNG) with a preview of its front and each frame, and **Preview on a player**:
+  a 3D player wearing it that you can turn by dragging, standing or walking (also on every cape below). The player
+  wears ootruffle's skin; type another Minecraft name under it to use theirs (the page remembers it)
 - set its name in the wardrobe and its frames per second
 - turn **Enabled** off to hide it from everyone without deleting it
 - turn **Anyone can use it** on, or list **allowed players** by Minecraft name or UUID
@@ -230,6 +258,7 @@ The mod uses `https://clientmetics.fluffykiwi.net` (`RecolourApi.DEFAULT_URL`); 
 | `POST /admin/items` (Basic or Bearer) | `{ id, type?, files?: { kind: base64 \| null }, name?, slot?, attach?, offset?, rotation?, scale?, enabled?, anyone?, allowed? }` (type and its required files needed to make a new one; null takes the animation off) | same as `GET /admin/items` |
 | `POST /admin/items/delete` (Basic or Bearer) | `{ id }` | same as `GET /admin/items` |
 | `POST /admin/resolve` (Basic or Bearer) | `{ player: name \| uuid }` | `{ uuid, name }`, from Mojang |
+| `POST /admin/skin` (Basic or Bearer) | `{ player: name \| uuid }` | `{ name, slim, png: base64 \| null }`, their skin from Mojang (null: the default), kept 10 minutes |
 
 The sync takes `cape: id | null`, your pick, sent with your colours (ignored unless you may use
 it). Its response also has `capes: { uuid: cape }` for the players looked up, `cape` (yours, or

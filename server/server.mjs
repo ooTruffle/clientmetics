@@ -11,8 +11,18 @@
 //   POST /v1/leave  -> drops our presence
 //   GET  /health    -> ok
 //   GET  /v1/capes/<id>.png -> an uploaded cape (public; the sync says who wears which)
+//   GET  /v1/capes/<id>.mask.png -> the recolour mask it uses, if any (public)
 //        The sync also takes cape?: id | null (your pick) and answers capes: { uuid: cape },
-//        cape (yours) and available: [cape] (the capes you may pick), a cape being { id, name, hash, fps }.
+//        cape (yours) and available: [cape] (the capes you may pick), a cape being { id, name, hash, fps,
+//        variantOf?, recolourable?, mask?, swatch? } (swatch: "#rrggbb", the colour of its icon on the
+//        wardrobe card when it has variants, instead of the average of its outside; variantOf: the main cape it's a variant of, which gives its
+//        access; recolourable: players may pick its colours (uploading a mask turns it on); mask: the
+//        sha256 of its recolour mask).
+//        A recolour mask is a PNG one frame (or the whole cape) in size: each opaque colour in it is a
+//        section that recolours on its own, numbered by where it first shows up (row by row). The
+//        colours are synced like the others under "cmcape:<main>" (the first section, or the whole cape
+//        without a mask) and "cmcape:<main>~<n>" (section n+1), <main> being the main cape, so a
+//        cape's variants share their colours. A variant with no mask of its own uses its main cape's.
 //   GET  /v1/items/<sha256>  -> one file of an uploaded cosmetic (public; the sync names them by hash)
 //        The sync also takes items?: [id] (your picks, one per slot) and answers items: { uuid: [item] }
 //        and availableItems: [item], an item being { id, type, name, slot, attach, offset, rotation,
@@ -20,7 +30,7 @@
 //   GET  /v1/assets          -> { files: { name: sha256 } }: this mod's own cosmetic files in ASSETS_DIR
 //   GET  /v1/assets/<name>   -> one of them (public; the mod caches them by hash)
 //   GET  /admin             -> the admin page (admin.html), behind the browser's password prompt
-//   GET  /admin/capes, POST /admin/capes, /admin/capes/delete, POST /admin/resolve,
+//   GET  /admin/capes, POST /admin/capes, /admin/capes/delete, POST /admin/resolve, /admin/skin,
 //        GET|POST /admin/items, POST /admin/items/delete
 //        (HTTP Basic auth with password = ADMIN_PASSWORD, or Authorization: Bearer <ADMIN_PASSWORD>
 //        for upload-cape.mjs) - what the page uses
@@ -34,7 +44,7 @@
 // wear, so old and new versions see each other's.
 //
 // Capes are PNGs in CAPES_DIR (<id>.png) with their settings in CAPES_FILE:
-//   { "capes": { id: { name, fps, enabled, anyone, allowed: [{ uuid, name }] } },
+//   { "capes": { id: { name, fps, enabled, anyone, allowed: [{ uuid, name }], variantOf?, recolourable?, swatch? } },
 //     "players": { uuid: id } }
 // A player may pick a cape that's enabled and either open to anyone or lists them; "players" is
 // what each player picked (written by the server). Both are read again within 30 s of a change.
@@ -117,7 +127,7 @@ const MAX_CAPE_FRAMES = 64;
 const CAPE_ID_RE = /^[a-z0-9_-]{1,32}$/;
 const MAX_LOOKUP = 512;
 const MAX_COLOURS = 64;
-const KEY_RE = /^(lunar:\d{1,10}|dawn:[A-Za-z0-9_.-]{1,64}|essential:[A-Za-z0-9_.-]{1,64}|labymod:\d{1,10}|clientmetics:[a-z0-9_-]{1,32})$/;
+const KEY_RE = /^(lunar:\d{1,10}|dawn:[A-Za-z0-9_.-]{1,64}|essential:[A-Za-z0-9_.-]{1,64}|labymod:\d{1,10}|clientmetics:[a-z0-9_-]{1,32}|cmcape:[a-z0-9_-]{1,32}(~[1-7])?)$/;
 const COLOUR_RE = /^#[0-9a-f]{6}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -223,6 +233,42 @@ function cleanFps(value) {
   return Number.isFinite(fps) ? Math.max(1, Math.min(60, Math.round(fps))) : 10;
 }
 
+// Whether a recolour mask fits a cape: a PNG as wide as it and one frame or the whole cape high.
+function checkMask(bytes, cape) {
+  if (bytes.length > MAX_CAPE_BYTES) return { error: `mask bigger than ${MAX_CAPE_BYTES} bytes` };
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (bytes.length < 33 || !bytes.subarray(0, 8).equals(signature) || bytes.toString("latin1", 12, 16) !== "IHDR") {
+    return { error: "the mask isn't a PNG" };
+  }
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  if (width !== cape.width || (height !== cape.width / 2 && height !== cape.height)) {
+    const sizes = cape.height === cape.width / 2 ? `${cape.width}x${cape.height}`
+      : `${cape.width}x${cape.width / 2} (one frame) or ${cape.width}x${cape.height} (the whole cape)`;
+    return { error: `the mask is ${width}x${height}: it must be ${sizes}` };
+  }
+  return { width, height };
+}
+
+// This cape's recolour mask (<id>.mask.png), or null if it has none or it doesn't fit.
+function loadMask(id, cape, old) {
+  const file = join(CAPES_DIR, `${id}.mask.png`);
+  try {
+    const { mtimeMs, size } = statSync(file);
+    if (old && old.mtime === mtimeMs && old.size === size) return old;
+    const bytes = readFileSync(file);
+    const check = checkMask(bytes, cape);
+    if (check.error) {
+      console.error(`Ignoring the mask of cape ${id}: ${check.error}`);
+      return null;
+    }
+    return { hash: createHash("sha256").update(bytes).digest("hex"), bytes, mtime: mtimeMs, size };
+  } catch (e) {
+    if (e.code !== "ENOENT") console.error(`Couldn't read the mask of cape ${id}:`, e.message);
+    return null;
+  }
+}
+
 // Reads CAPES_DIR and CAPES_FILE again where they changed. Bad PNGs, ids and UUIDs are skipped.
 function loadCapes(force = false) {
   let names = [];
@@ -241,7 +287,7 @@ function loadCapes(force = false) {
       const { mtimeMs, size } = statSync(file);
       const old = capes.get(id);
       if (!force && old && old.mtime === mtimeMs && old.size === size) {
-        next.set(id, old);
+        next.set(id, { ...old, mask: loadMask(id, old, old.mask) });
         continue;
       }
       const bytes = readFileSync(file);
@@ -251,7 +297,7 @@ function loadCapes(force = false) {
         continue;
       }
       const hash = createHash("sha256").update(bytes).digest("hex");
-      next.set(id, { hash, bytes, mtime: mtimeMs, size });
+      next.set(id, { hash, bytes, mtime: mtimeMs, size, width: check.width, height: check.height, mask: loadMask(id, check) });
     } catch (e) {
       console.error(`Couldn't read cape ${name}:`, e.message);
     }
@@ -279,7 +325,7 @@ function loadCapes(force = false) {
     }
     const settings = new Map();
     for (const [id, raw] of Object.entries(data?.capes ?? {})) {
-      if (CAPE_ID_RE.test(id)) settings.set(id, cleanSettings(id, raw));
+      if (CAPE_ID_RE.test(id)) settings.set(id, cleanCapeSettings(id, raw));
     }
     capeOwners = owners;
     capeSettings = settings;
@@ -366,6 +412,9 @@ function writeCapesFile() {
     enabled: c.enabled,
     anyone: c.anyone,
     allowed: [...c.allowed].map(([uuid, name]) => (name ? { uuid, name } : { uuid })),
+    ...(c.variantOf ? { variantOf: c.variantOf } : {}),
+    ...(c.recolourable ? { recolourable: true } : {}),
+    ...(c.swatch ? { swatch: c.swatch } : {}),
   }]));
   try {
     const tmp = `${CAPES_FILE}.tmp`;
@@ -391,19 +440,71 @@ function saveCapesFile(soon = false) {
   }, 5_000);
 }
 
+// A cape's settings from CAPES_FILE or the admin page: a cape's, plus variantOf (the id of the
+// cape it's a variant of, or null) and recolourable (whether players may pick its colour).
+function cleanCapeSettings(id, raw, base) {
+  const out = cleanSettings(id, raw, base);
+  out.recolourable = base?.recolourable ?? false;
+  if (raw && typeof raw.recolourable === "boolean") out.recolourable = raw.recolourable;
+  // The colour of its icon in the wardrobe ("#rrggbb"), or null for the average of its outside.
+  out.swatch = base?.swatch ?? null;
+  if (raw && "swatch" in raw) {
+    const swatch = typeof raw.swatch === "string" ? raw.swatch.toLowerCase() : null;
+    out.swatch = swatch && COLOUR_RE.test(swatch) ? swatch : null;
+  }
+  out.variantOf = base?.variantOf ?? null;
+  if (raw && "variantOf" in raw) {
+    out.variantOf = typeof raw.variantOf === "string" && CAPE_ID_RE.test(raw.variantOf) && raw.variantOf !== id ? raw.variantOf : null;
+  }
+  return out;
+}
+
 function settingsOf(id) {
   return capeSettings.get(id) ?? cleanSettings(id, null);
 }
 
-// Whether this player may pick this cape: it has a PNG, it's on, and it's open to anyone or lists them.
+// The cape this one is a variant of, or null: one that's there and isn't a variant itself.
+function mainOf(id) {
+  const main = settingsOf(id).variantOf;
+  return main && capes.has(main) && !settingsOf(main).variantOf ? main : null;
+}
+
+// Whether this player may pick this cape: it has a PNG, it's on, and it's open to anyone or lists
+// them. A variant is on while it and its main cape are, and goes by its main cape's access.
 function mayUse(uuid, id) {
-  if (!capes.has(id)) return false;
-  const settings = settingsOf(id);
-  return settings.enabled && (settings.anyone || settings.allowed.has(uuid));
+  if (!capes.has(id) || !settingsOf(id).enabled) return false;
+  const main = mainOf(id);
+  const access = settingsOf(main ?? id);
+  return access.enabled && (access.anyone || access.allowed.has(uuid));
+}
+
+// The recolour mask this cape uses: its own, else (for a variant) its main cape's if it fits.
+function maskOf(id) {
+  const cape = capes.get(id);
+  if (!cape) return null;
+  if (cape.mask) return cape.mask;
+  const main = mainOf(id);
+  const mainCape = main && capes.get(main);
+  return mainCape?.mask && checkMask(mainCape.mask.bytes, cape).error === undefined ? mainCape.mask : null;
+}
+
+// Whether players may pick this cape's colours: it's marked so, or (for a variant) its main cape is.
+function recolourable(id) {
+  const main = mainOf(id);
+  return !!(settingsOf(id).recolourable || (main && settingsOf(main).recolourable));
 }
 
 function capeInfo(id) {
-  return { id, name: settingsOf(id).name, hash: capes.get(id).hash, fps: settingsOf(id).fps };
+  const main = mainOf(id);
+  const settings = settingsOf(id);
+  const mask = maskOf(id);
+  return {
+    id, name: settings.name, hash: capes.get(id).hash, fps: settings.fps,
+    ...(main ? { variantOf: main } : {}),
+    ...(recolourable(id) ? { recolourable: true } : {}),
+    ...(settings.swatch ? { swatch: settings.swatch } : {}),
+    ...(mask ? { mask: mask.hash } : {}),
+  };
 }
 
 // The cape this player wears (what they picked, while they still may), or undefined.
@@ -952,6 +1053,11 @@ function adminList() {
       enabled: settings.enabled,
       anyone: settings.anyone,
       allowed: [...settings.allowed].map(([uuid, name]) => ({ uuid, name: nameOf(uuid, name) })),
+      variantOf: mainOf(id),
+      recolourable: !!settings.recolourable,
+      swatch: settings.swatch ?? null,
+      mask: cape.mask ? cape.mask.hash : null,
+      inheritsMask: !cape.mask && !!maskOf(id),
       wearers: [...capeOwners].filter(([uuid, owned]) => owned === id && mayUse(uuid, id))
         .map(([uuid]) => ({ uuid, name: nameOf(uuid), online: (presence.get(uuid) ?? 0) > Date.now() })),
       hash: cape.hash,
@@ -979,7 +1085,28 @@ function adminSave(body) {
   } else if (!capes.has(id)) {
     return [404, { error: `no cape ${id} (upload a PNG to make it)` }];
   }
-  capeSettings.set(id, cleanSettings(id, body, capeSettings.get(id)));
+  if (typeof body.variantOf === "string" && body.variantOf) {
+    const main = body.variantOf;
+    if (main === id) return [400, { error: "a cape can't be a variant of itself" }];
+    if (!capes.has(main)) return [400, { error: `no cape ${main}` }];
+    if (settingsOf(main).variantOf) return [400, { error: `${main} is a variant itself: pick its main cape` }];
+    if ([...capeSettings.values()].some((c) => c.variantOf === id)) {
+      return [400, { error: `${id} has variants of its own: make those their own capes first` }];
+    }
+  }
+  const maskFile = join(CAPES_DIR, `${id}.mask.png`);
+  if (typeof body.mask === "string") {
+    const bytes = Buffer.from(body.mask, "base64");
+    const cape = check ?? capes.get(id);
+    const maskCheck = checkMask(bytes, cape);
+    if (maskCheck.error) return [400, { error: maskCheck.error }];
+    writeFileSync(`${maskFile}.tmp`, bytes);
+    renameSync(`${maskFile}.tmp`, maskFile);
+    if (body.recolourable === undefined) body = { ...body, recolourable: true }; // A mask is for recolouring.
+  } else if (body.mask === null) {
+    rmSync(maskFile, { force: true });
+  }
+  capeSettings.set(id, cleanCapeSettings(id, body, capeSettings.get(id)));
   saveCapesFile();
   loadCapes(true);
   if (check) console.log(`Cape ${id} uploaded (${check.width}x${check.height}, ${check.frames} frame(s))`);
@@ -994,7 +1121,14 @@ function adminDelete(body) {
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
+  rmSync(join(CAPES_DIR, `${id}.mask.png`), { force: true });
   for (const [uuid, owned] of capeOwners) if (owned === id) capeOwners.delete(uuid);
+  // Its variants become capes of their own, open to whoever it was.
+  const main = settingsOf(id);
+  for (const [other, settings] of capeSettings) {
+    if (settings.variantOf !== id) continue;
+    capeSettings.set(other, { ...settings, variantOf: null, recolourable: settings.recolourable || main.recolourable, anyone: main.anyone, allowed: new Map(main.allowed), enabled: settings.enabled && main.enabled });
+  }
   capeSettings.delete(id);
   saveCapesFile();
   loadCapes(true);
@@ -1181,6 +1315,47 @@ async function adminResolve(body) {
   return [200, { uuid: dashed(profile.id), name: profile.name }];
 }
 
+// name or uuid (lower case) -> { at, result }: skins for the admin page's cape preview.
+const skinCache = new Map();
+const SKIN_CACHE_MS = 10 * 60_000;
+
+// A player's skin, for the cape preview: { name, slim, png: base64 }. Through here because the
+// page can't fetch Mojang's skin images itself (they send no CORS headers).
+async function adminSkin(body) {
+  const query = typeof body.player === "string" ? body.player.trim().toLowerCase() : "";
+  const cached = skinCache.get(query);
+  if (cached && Date.now() - cached.at < SKIN_CACHE_MS) return cached.result;
+  const [status, player] = await adminResolve({ player: query });
+  if (status !== 200) return [status, player];
+  const response = await fetch(`https://sessionserver.mojang.com/session/minecraft/profile/${player.uuid.replace(/-/g, "")}`,
+    { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) return [502, { error: `Mojang returned HTTP ${response.status}` }];
+  const profile = await response.json();
+  let skin = null;
+  try {
+    const textures = profile.properties.find((prop) => prop.name === "textures");
+    skin = JSON.parse(Buffer.from(textures.value, "base64").toString("utf8")).textures?.SKIN ?? null;
+  } catch {
+    // No textures: the default skin.
+  }
+  let result;
+  if (!skin) {
+    result = [200, { name: profile.name ?? player.name, slim: false, png: null }];
+  } else {
+    const url = new URL(skin.url);
+    if (url.hostname !== "textures.minecraft.net") return [502, { error: "unexpected skin host" }];
+    url.protocol = "https:";
+    const image = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!image.ok) return [502, { error: `the skin server returned HTTP ${image.status}` }];
+    const bytes = Buffer.from(await image.arrayBuffer());
+    if (bytes.length > 256 * 1024 || bytes.subarray(1, 4).toString("latin1") !== "PNG") return [502, { error: "the skin isn't a PNG" }];
+    result = [200, { name: profile.name ?? player.name, slim: skin.metadata?.model === "slim", png: bytes.toString("base64") }];
+  }
+  if (skinCache.size > 200) skinCache.clear();
+  skinCache.set(query, { at: Date.now(), result });
+  return result;
+}
+
 async function admin(req, res, path, ip) {
   if (!ADMIN_PASSWORD) return send(res, 404, { error: "not found" });
   const auth = adminAuth(req);
@@ -1225,6 +1400,7 @@ async function admin(req, res, path, ip) {
   if (path === "/admin/items") return send(res, ...adminSaveItem(body));
   if (path === "/admin/items/delete") return send(res, ...adminDeleteItem(body));
   if (path === "/admin/resolve") return send(res, ...(await adminResolve(body)));
+  if (path === "/admin/skin") return send(res, ...(await adminSkin(body)));
   return send(res, 404, { error: "not found" });
 }
 
@@ -1282,10 +1458,11 @@ const server = createServer(async (req, res) => {
       });
       return res.end(asset.bytes);
     }
-    const capeMatch = req.method === "GET" && /^\/v1\/capes\/([a-z0-9_-]{1,32})\.png$/.exec(path);
+    const capeMatch = req.method === "GET" && /^\/v1\/capes\/([a-z0-9_-]{1,32})(\.mask)?\.png$/.exec(path);
     if (capeMatch) {
       if (limited(`cape:${ip}`, 120, 60_000)) return send(res, 429, { error: "slow down" });
-      const cape = capes.get(capeMatch[1]);
+      // A variant without a mask of its own serves its main cape's (the one the sync named).
+      const cape = capeMatch[2] ? maskOf(capeMatch[1]) : capes.get(capeMatch[1]);
       if (!cape) return send(res, 404, { error: "not found" });
       res.writeHead(200, {
         "Content-Type": "image/png",

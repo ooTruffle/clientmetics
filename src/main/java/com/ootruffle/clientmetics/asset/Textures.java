@@ -257,7 +257,11 @@ public final class Textures {
 
     private static Decoded decode(String path, Kind kind, int colour) throws IOException {
         if (path.startsWith(ServerCapes.PREFIX)) {
-            return ServerCapes.decode(path);
+            final Decoded cape = ServerCapes.decode(path);
+            if (colour >= 0) {
+                Recolour.apply(cape.frames, colour);
+            }
+            return cape;
         }
         if (path.startsWith(AuroraCapes.PREFIX)) {
             return AuroraCapes.decode(path);

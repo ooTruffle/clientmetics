@@ -48,6 +48,7 @@
 
   /* A switch: a checkbox drawn as a toggle. */
   .switch { cursor: pointer; user-select: none; }
+  input[type=color] { width: 34px; height: 24px; padding: 1px; vertical-align: middle; cursor: pointer; }
   .switch input { appearance: none; width: 34px; height: 20px; border-radius: 99px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
   .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
   .switch input:checked { background: var(--accent); }
@@ -63,7 +64,24 @@
   .cape { display: grid; grid-template-columns: 150px 1fr; gap: 16px; padding: 14px; }
   .cape.off { opacity: .75; }
   .preview { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  canvas.mask { max-width: 192px; max-height: 192px; height: auto; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 4px; background: repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 0 / 12px 12px; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid #0006; }
   canvas.front { width: 100px; height: 160px; image-rendering: pixelated; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 10px 10px; border-radius: 4px; }
+  .variants { display: flex; flex-direction: column; gap: 8px; }
+  .variant { display: grid; grid-template-columns: 50px 1fr; gap: 12px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  .variant.off { opacity: .6; }
+  .variant canvas.front { width: 40px; height: 64px; }
+  .variant .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .variant .row input[type=text] { width: 160px; }
+  .variant .row input[type=number] { width: 64px; }
+  dialog#cape3d { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 14px; }
+  dialog#cape3d::backdrop { background: rgba(0, 0, 0, .55); }
+  .stage3d { width: 380px; height: 440px; perspective: 1400px; display: grid; place-items: center; cursor: grab; touch-action: none;
+    user-select: none; border-radius: 8px; background: radial-gradient(circle at 50% 40%, var(--line), transparent 70%); }
+  .stage3d.dragging { cursor: grabbing; }
+  .stage3d .world, .stage3d .box, .stage3d .pivot { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+  .stage3d .face { position: absolute; left: 0; top: 0; backface-visibility: hidden; image-rendering: pixelated; background-repeat: no-repeat; }
+  .controls3d { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
   canvas.sheet { width: 128px; height: 64px; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 4px; }
   .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
   .head .id { font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--muted); }
@@ -121,6 +139,7 @@
         <div class="preview">
           <canvas class="front" id="newFront" width="10" height="16"></canvas>
           <canvas class="sheet" id="newSheet" width="64" height="32"></canvas>
+          <button id="newPreview3d" disabled>Preview on a player</button>
         </div>
         <div>
           <label id="drop">
@@ -133,6 +152,7 @@
             <div class="field"><span>Id (file name on the server)</span><input type="text" id="newId" maxlength="32" placeholder="kiwi"></div>
             <div class="field"><span>Name in the wardrobe</span><input type="text" id="newName" maxlength="48" placeholder="Kiwi"></div>
             <div class="field"><span>Frames per second</span><input type="number" id="newFps" min="1" max="60" value="10"></div>
+            <div class="field"><span>Variant of (one wardrobe card, same access)</span><select id="newVariantOf"></select></div>
             <label class="switch"><input type="checkbox" id="newAnyone"> Anyone can use it</label>
           </div>
           <div class="bar" style="margin: 12px 0 0">
@@ -203,6 +223,23 @@
   </div>
 </main>
 <div id="toast"></div>
+<dialog id="cape3d" aria-label="Cape preview">
+  <div class="bar" style="margin: 0 0 8px"><h2 id="cape3dTitle" style="margin: 0">Cape</h2>
+    <button id="cape3dClose" style="margin-left: auto" aria-label="Close">Close</button></div>
+  <div class="stage3d" id="cape3dStage"></div>
+  <div class="controls3d">
+    <label class="switch"><input type="checkbox" id="cape3dSpin" checked> Turn</label>
+    <label class="switch"><input type="checkbox" id="cape3dWalk"> Walk</label>
+    <button id="cape3dBack">Back</button>
+    <button id="cape3dFront">Front</button>
+    <span class="note" style="margin-left: auto">Drag to turn it</span>
+  </div>
+  <div class="controls3d">
+    <span class="note">Skin of</span>
+    <input type="text" id="cape3dSkin" maxlength="36" placeholder="Minecraft name" aria-label="Whose skin the player wears" style="width: 160px">
+    <span class="note" id="cape3dSkinNote"></span>
+  </div>
+</dialog>
 
 <script>
 "use strict";
@@ -273,6 +310,219 @@ function preview(front, sheet, image, frames, fps) {
   if (frames > 1) timers.push(setInterval(draw, 1000 / Math.max(1, Math.min(60, fps))));
 }
 
+// ---- 3D cape preview ----
+
+// A player wearing the cape, built from CSS 3D transforms: each box face is a div showing its
+// part of a texture. The player wears a Minecraft account's skin (ootruffle unless changed; plain
+// colours until it loads), with its outer layer; the cape uses the vanilla box layout (outside at
+// 1,1, inside at 12,1, edges round them). Animated capes step through their frames at fps.
+const S = 11; // CSS pixels per texture pixel
+const cape3d = { timer: 0, raf: 0, yaw: 200, spin: true, faces: [], cape: null, skin: null, parts: null };
+const SKIN_KEY = "clientmetics-admin-skin";
+
+function face3d(w, h, transform, paint) {
+  const f = el("div", { class: "face" });
+  f.style.width = `${w * S}px`;
+  f.style.height = `${h * S}px`;
+  f.style.marginLeft = `${-w * S / 2}px`;
+  f.style.marginTop = `${-h * S / 2}px`;
+  f.style.transform = transform;
+  paint(f);
+  return f;
+}
+
+// A box w x h x d (texture pixels) centred at x, y, z (y down; the player faces +z, so +x is the
+// player's left). paint(face, name), where name is front, back, left or right (the player's), top or bottom.
+function box3d(x, y, z, w, h, d, paint) {
+  const b = el("div", { class: "box" });
+  b.style.transform = `translate3d(${x * S}px, ${y * S}px, ${z * S}px)`;
+  const faces = [
+    ["front", w, h, `translateZ(${d * S / 2}px)`],
+    ["back", w, h, `rotateY(180deg) translateZ(${d * S / 2}px)`],
+    ["left", d, h, `rotateY(90deg) translateZ(${w * S / 2}px)`],
+    ["right", d, h, `rotateY(-90deg) translateZ(${w * S / 2}px)`],
+    ["top", w, d, `rotateX(90deg) translateZ(${h * S / 2}px)`],
+    ["bottom", w, d, `rotateX(-90deg) translateZ(${h * S / 2}px)`],
+  ];
+  for (const [name, fw, fh, t] of faces) b.append(face3d(fw, fh, t, (f) => paint(f, name)));
+  return b;
+}
+
+const SHADE = { front: 1, back: 0.8, left: 0.88, right: 0.88, top: 1.08, bottom: 0.6 };
+
+function solid(colour) {
+  return (f, name) => {
+    f.style.background = colour;
+    f.style.filter = `brightness(${SHADE[name]})`;
+  };
+}
+
+// Where each face of a box w x h x d is on a texture laid out the vanilla way from u, v.
+function boxUv(u, v, w, h, d) {
+  return {
+    top: [u + d, v], bottom: [u + d + w, v],
+    right: [u, v + d], front: [u + d, v + d], left: [u + d + w, v + d], back: [u + d + w + d, v + d],
+  };
+}
+
+// Paints a box's faces from a texture (texW x texH texture pixels, of which this face shows its part).
+function textured(src, texW, texH, uv, extra = () => {}) {
+  return (f, name) => {
+    const [u, v] = uv[name];
+    f.style.backgroundImage = `url("${src}")`;
+    f.style.backgroundSize = `${texW * S}px ${texH * S}px`;
+    f.style.backgroundPosition = `${-u * S}px ${-v * S}px`;
+    f.style.filter = `brightness(${SHADE[name]})`;
+    extra(f, name, u, v);
+  };
+}
+
+// One skin box, and its outer layer (half a pixel bigger all round) where the skin has one.
+function skinPart(skin, x, y, z, w, h, d, inner, outer, plain) {
+  if (!skin) return [box3d(x, y, z, w, h, d, solid(plain))];
+  const parts = [box3d(x, y, z, w, h, d, textured(skin.src, 64, skin.height, boxUv(...inner, w, h, d)))];
+  if (outer) parts.push(box3d(x, y, z, w + 1, h + 1, d + 1, textured(skin.src, 64, skin.height, boxUv(...outer, w, h, d))));
+  return parts;
+}
+
+function buildCape3d() {
+  const { src, image, frames, fps } = cape3d.cape;
+  const skin = cape3d.skin;
+  const modern = skin && skin.height === 64;
+  const armW = skin?.slim ? 3 : 4;
+  clearInterval(cape3d.timer);
+  cape3d.faces = [];
+  const capeFace = (f, name) => {
+    const [u, v] = { back: [1, 1], front: [12, 1], left: [11, 1], right: [0, 1], top: [1, 0], bottom: [11, 0] }[name];
+    f.style.backgroundImage = `url("${src}")`;
+    f.style.backgroundSize = `${64 * S}px ${32 * S * frames}px`;
+    f.style.filter = `brightness(${name === "back" ? 1 : SHADE[name]})`;
+    cape3d.faces.push([f, u, v]);
+  };
+  const setFrame = (frame) => {
+    for (const [f, u, v] of cape3d.faces) f.style.backgroundPosition = `${-u * S}px ${-(v * S + frame * 32 * S)}px`;
+  };
+
+  const world = el("div", { class: "world" });
+  const pivot = () => el("div", { class: "pivot" });
+  const parts = { rightArm: pivot(), leftArm: pivot(), rightLeg: pivot(), leftLeg: pivot(), cape: pivot() };
+  // Pre-1.8 skins (64x32) have no outer layer but the hat, and use the right arm and leg for both.
+  parts.rightArm.append(...skinPart(skin, armW === 3 ? -0.5 : 0, 4, 0, armW, 12, 4, [40, 16], modern && [40, 32], "#c9a27e"));
+  parts.leftArm.append(...skinPart(skin, armW === 3 ? 0.5 : 0, 4, 0, armW, 12, 4, modern ? [32, 48] : [40, 16], modern && [48, 48], "#c9a27e"));
+  parts.rightLeg.append(...skinPart(skin, 0, 6, 0, 4, 12, 4, [0, 16], modern && [0, 32], "#3d3d8f"));
+  parts.leftLeg.append(...skinPart(skin, 0, 6, 0, 4, 12, 4, modern ? [16, 48] : [0, 16], modern && [0, 48], "#3d3d8f"));
+  parts.cape.append(box3d(0, 8, -0.5, 10, 16, 1, capeFace));
+  world.append(
+    ...skinPart(skin, 0, -4, 0, 8, 8, 8, [0, 0], [32, 0], "#c9a27e"),
+    ...skinPart(skin, 0, 6, 0, 8, 12, 4, [16, 16], modern && [16, 32], "#3c8f8f"),
+    parts.rightArm, parts.leftArm, parts.rightLeg, parts.leftLeg, parts.cape);
+  cape3d.parts = parts;
+  $("cape3dStage").replaceChildren(world);
+  cape3d.world = world;
+  setFrame(0);
+  let frame = 0;
+  if (frames > 1) cape3d.timer = setInterval(() => setFrame(frame = (frame + 1) % frames), 1000 / Math.max(1, Math.min(60, fps)));
+}
+
+function openCape3d(title, src, image, frames, fps) {
+  closeCape3d();
+  cape3d.cape = { src, image, frames, fps };
+  $("cape3dTitle").textContent = title;
+  $("cape3dSkin").value = localStorage.getItem(SKIN_KEY) ?? "ootruffle";
+  buildCape3d();
+  loadSkin3d();
+
+  const start = performance.now();
+  const tick = (now) => {
+    const t = (now - start) / 1000;
+    if (cape3d.spin && !cape3d.dragging) cape3d.yaw = (cape3d.yaw + 0.35) % 360;
+    const walking = $("cape3dWalk").checked;
+    const swing = walking ? Math.sin(t * 6) * 30 : 0;
+    // The cape hangs a little away from the back, swaying; further out while walking.
+    const capeTilt = (walking ? 22 + Math.abs(Math.sin(t * 6)) * 6 : 6) + Math.sin(t * 1.7) * 2;
+    const armX = cape3d.skin?.slim ? 5.5 : 6;
+    const p = cape3d.parts;
+    cape3d.world.style.transform = `translateY(${-8 * S}px) rotateX(-14deg) rotateY(${cape3d.yaw}deg)`;
+    p.rightArm.style.transform = `translate3d(${-armX * S}px, ${2 * S}px, 0) rotateX(${swing}deg)`;
+    p.leftArm.style.transform = `translate3d(${armX * S}px, ${2 * S}px, 0) rotateX(${-swing}deg)`;
+    p.rightLeg.style.transform = `translate3d(${-2 * S}px, ${12 * S}px, 0) rotateX(${-swing}deg)`;
+    p.leftLeg.style.transform = `translate3d(${2 * S}px, ${12 * S}px, 0) rotateX(${swing}deg)`;
+    p.cape.style.transform = `translate3d(0, 0, ${-2 * S}px) rotateX(${-capeTilt}deg)`;
+    cape3d.raf = requestAnimationFrame(tick);
+  };
+  cape3d.raf = requestAnimationFrame(tick);
+  if (!$("cape3d").open) $("cape3d").showModal();
+}
+
+// skins already fetched this visit: lower-case name -> { src, height, slim } (null: the default look)
+const skins3d = new Map();
+
+async function loadSkin3d() {
+  const player = $("cape3dSkin").value.trim();
+  const key = player.toLowerCase();
+  $("cape3dSkinNote").textContent = "";
+  if (!player) {
+    cape3d.skin = null;
+    return buildCape3d();
+  }
+  try {
+    if (!skins3d.has(key)) {
+      const data = await api("POST", "/admin/skin", { player });
+      let skin = null;
+      if (data.png) {
+        const src = `data:image/png;base64,${data.png}`;
+        const image = await loadImage(src);
+        if (image.naturalWidth !== 64 || (image.naturalHeight !== 64 && image.naturalHeight !== 32)) {
+          throw new Error(`${data.name}'s skin is ${image.naturalWidth}x${image.naturalHeight}, not 64x64`);
+        }
+        skin = { src, height: image.naturalHeight, slim: data.slim };
+      }
+      skins3d.set(key, { name: data.name, skin });
+    }
+    const { name, skin } = skins3d.get(key);
+    if ($("cape3dSkin").value.trim().toLowerCase() !== key || !cape3d.cape) return; // Changed meanwhile.
+    localStorage.setItem(SKIN_KEY, player);
+    cape3d.skin = skin;
+    $("cape3dSkinNote").textContent = skin ? "" : `${name} has the default skin`;
+    buildCape3d();
+  } catch (err) {
+    $("cape3dSkinNote").textContent = err.message;
+  }
+}
+
+function closeCape3d() {
+  clearInterval(cape3d.timer);
+  cancelAnimationFrame(cape3d.raf);
+  cape3d.timer = cape3d.raf = 0;
+  cape3d.cape = null;
+}
+
+(() => {
+  const stage = $("cape3dStage");
+  let lastX = 0;
+  stage.addEventListener("pointerdown", (e) => {
+    cape3d.dragging = true;
+    lastX = e.clientX;
+    stage.setPointerCapture(e.pointerId);
+    stage.classList.add("dragging");
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (!cape3d.dragging) return;
+    cape3d.yaw = (cape3d.yaw + (e.clientX - lastX) * 0.6) % 360;
+    lastX = e.clientX;
+  });
+  const stop = () => { cape3d.dragging = false; stage.classList.remove("dragging"); };
+  stage.addEventListener("pointerup", stop);
+  stage.addEventListener("pointercancel", stop);
+  $("cape3dSpin").addEventListener("change", () => (cape3d.spin = $("cape3dSpin").checked));
+  $("cape3dBack").addEventListener("click", () => { cape3d.yaw = 180; $("cape3dSpin").checked = cape3d.spin = false; });
+  $("cape3dFront").addEventListener("click", () => { cape3d.yaw = 0; $("cape3dSpin").checked = cape3d.spin = false; });
+  $("cape3dSkin").addEventListener("change", loadSkin3d);
+  $("cape3dSkin").addEventListener("keydown", (e) => e.key === "Enter" && loadSkin3d());
+  $("cape3dClose").addEventListener("click", () => $("cape3d").close());
+  $("cape3d").addEventListener("close", closeCape3d);
+})();
+
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -310,7 +560,7 @@ function capeShape(image) {
 
 async function pick(file) {
   newPng = null;
-  $("upload").disabled = true;
+  $("upload").disabled = $("newPreview3d").disabled = true;
   try {
     if (file.size > 2 * 1024 * 1024) throw new Error("bigger than 2 MB");
     const url = URL.createObjectURL(file);
@@ -336,7 +586,12 @@ async function pick(file) {
   }
 }
 
+$("newPreview3d").addEventListener("click", () => newPng && openCape3d(
+  $("newName").value || $("newId").value || "New cape", newPng.image.src, newPng.image, newPng.frames,
+  Number($("newFps").value) || 10));
+
 function redrawNew() {
+  $("newPreview3d").disabled = !newPng;
   if (!newPng) return;
   clearInterval(redrawNew.timer);
   const before = timers.length;
@@ -353,12 +608,14 @@ $("upload").addEventListener("click", async () => {
     const exists = state.capes.some((c) => c.id === id);
     const body = { id, png: newPng.base64, fps: Number($("newFps").value) || 10 };
     if (!exists) Object.assign(body, { name: $("newName").value.trim() || id, anyone: $("newAnyone").checked });
+    if (!exists && $("newVariantOf").value) body.variantOf = $("newVariantOf").value;
     apply(await api("POST", "/admin/capes", body));
     toast(`Uploaded ${id}`);
     newPng = null;
     clearInterval(redrawNew.timer);
     for (const field of ["newId", "newName"]) $(field).value = "";
     $("newAnyone").checked = false;
+    $("newVariantOf").value = "";
     $("file").value = "";
     $("dropText").textContent = "Drop a PNG here, or click to choose one";
     $("newInfo").textContent = "";
@@ -402,18 +659,197 @@ function render() {
   const query = $("filter").value.trim().toLowerCase();
   const list = $("capes");
   list.replaceChildren();
-  const shown = state.capes.filter((c) => !query || [c.id, c.name, ...c.allowed.map(who), ...c.wearers.map(who)]
-    .some((text) => String(text).toLowerCase().includes(query)));
+  const matches = (c) => [c.id, c.name, ...c.allowed.map(who), ...c.wearers.map(who)]
+    .some((text) => String(text).toLowerCase().includes(query));
+  // A main cape shows (with all its variants) when it or one of them matches.
+  const shown = mainCapes().filter((c) => !query || matches(c) || variantsOf(c.id).some(matches));
   $("empty").hidden = state.capes.length > 0;
   for (const cape of shown) list.append(capeCard(cape));
+  // Where a new upload can go.
+  const keep = $("newVariantOf").value;
+  fillSelect($("newVariantOf"), ["", ...mainCapes().map((c) => c.id)],
+    Object.fromEntries([["", "None: its own cape"], ...mainCapes().map((c) => [c.id, c.name])]), keep);
+}
+
+function mainCapes() {
+  return state.capes.filter((c) => !c.variantOf);
+}
+
+function variantsOf(id) {
+  return state.capes.filter((c) => c.variantOf === id);
+}
+
+// The hidden file input and button that replace a cape's PNG.
+function replacePng(cape) {
+  const input = el("input", { type: "file", accept: "image/png", hidden: true });
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    if (!file) return;
+    try {
+      const image = await loadImage(URL.createObjectURL(file));
+      const shape = capeShape(image);
+      if (shape.error) throw new Error(shape.error);
+      await save(cape, { png: await toBase64(file) }, `Replaced the PNG of ${cape.id}`);
+    } catch (err) {
+      toast(`That PNG won't work: ${err.message}`, true);
+    }
+  });
+  return [input, el("button", { onclick: () => input.click() }, "Replace PNG")];
+}
+
+// The sections of a recolour mask: its opaque colours (RGB), in the order they first show up row
+// by row, at most 8, a colour within SAME_SECTION of one already seen counting as that one (an
+// anti-aliased mask has many shades of each along its edges). The mod numbers them the same way,
+// and puts every opaque pixel in the section whose colour is closest.
+const SAME_SECTION = 96;
+function maskSections(image) {
+  const canvas = el("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const g = canvas.getContext("2d");
+  g.drawImage(image, 0, 0);
+  const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+  const out = [];
+  for (let i = 0; i < data.length && out.length < 8; i += 4) {
+    if (data[i + 3] < 128) continue;
+    const rgb = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+    const near = (o) => Math.abs((o >> 16) - data[i]) + Math.abs(((o >> 8) & 255) - data[i + 1]) + Math.abs((o & 255) - data[i + 2]) <= SAME_SECTION;
+    if (!out.some(near)) out.push(rgb);
+  }
+  return out;
+}
+
+// A cape's recolour mask: what it is, its sections, and buttons to upload, replace or remove it.
+function maskBlock(cape) {
+  const input = el("input", { type: "file", accept: "image/png", hidden: true });
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const image = await loadImage(URL.createObjectURL(file));
+      if (image.width !== cape.width || (image.height !== cape.width / 2 && image.height !== cape.height)) {
+        throw new Error(`it's ${image.width}x${image.height}: make it ${cape.width}x${cape.width / 2} (one frame) or ${cape.width}x${cape.height} (the whole cape)`);
+      }
+      const sections = maskSections(image).length;
+      if (!sections) throw new Error("it has nothing opaque: paint each recolourable section in its own colour");
+      await save(cape, { mask: await toBase64(file) }, `${cape.id} has ${sections} recolourable section${sections > 1 ? "s" : ""} now`);
+    } catch (err) {
+      toast(`That mask won't work: ${err.message}`, true);
+    }
+  });
+  const thumb = el("canvas", { class: "mask" });
+  const sections = el("span", { class: "chips" });
+  if (cape.mask) {
+    loadImage(`/v1/capes/${cape.id}.mask.png?v=${cape.mask.slice(0, 12)}`).then((image) => {
+      const scale = Math.max(1, Math.floor(192 / image.width)); // Big masks are shrunk by the CSS.
+      thumb.width = image.width * scale;
+      thumb.height = image.height * scale;
+      const g = thumb.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      g.drawImage(image, 0, 0, thumb.width, thumb.height);
+      sections.replaceChildren(...maskSections(image).map((rgb, i) => el("span", { class: "chip plain" },
+        el("span", { class: "swatch", style: `background: #${rgb.toString(16).padStart(6, "0")}` }), `Section ${i + 1}`)));
+    }).catch(() => {});
+  }
+  const label = cape.mask ? `Recolour mask (each colour is a section players colour on its own${cape.recolourable || cape.variantOf ? "" : "; off while Recolourable is"})`
+    : cape.inheritsMask ? "Recolour mask: uses its main cape's"
+    : cape.recolourable ? "Recolour mask: none, so the whole cape recolours as one"
+    : "Recolour mask: none";
+  return el("div", { class: "block" },
+    el("div", { class: "label", title: "A PNG one frame (or the whole cape) in size. Paint each part that recolours in its own flat colour; leave the rest transparent. Sections are numbered by where they first show up, row by row." }, label),
+    el("div", { class: "row" },
+      cape.mask ? thumb : null, sections, input,
+      el("button", { onclick: () => input.click() }, cape.mask ? "Replace mask" : "Upload mask"),
+      cape.mask ? el("button", { onclick: () => save(cape, { mask: null }, `Removed the mask of ${cape.id}`) }, "Remove mask") : null));
+}
+
+// The colour the mod shows for a cape's icon on its wardrobe card without one set: the average
+// of its first frame's outside (as the mod works it out).
+function autoSwatch(image) {
+  const canvas = el("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const g = canvas.getContext("2d");
+  g.drawImage(image, 0, 0);
+  const scale = Math.max(1, Math.floor(image.width / 64));
+  const data = g.getImageData(scale, scale, 10 * scale, 16 * scale).data;
+  let r = 0, gr = 0, b = 0, n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    r += data[i]; gr += data[i + 1]; b += data[i + 2]; n++;
+  }
+  const hex = (v) => Math.round(v).toString(16).padStart(2, "0");
+  return n ? `#${hex(r / n)}${hex(gr / n)}${hex(b / n)}` : "#808080";
+}
+
+// The colour of a cape's icon on its wardrobe card (shown when it has variants): a colour picker,
+// and Auto to go back to the average of its outside.
+function swatchControl(cape, src, label = "Icon") {
+  const input = el("input", { type: "color", value: cape.swatch ?? "#808080", "aria-label": `Icon colour of ${cape.id}` });
+  if (!cape.swatch) loadImage(src).then((image) => { input.value = autoSwatch(image); }).catch(() => {});
+  input.addEventListener("change", () => save(cape, { swatch: input.value }, `${cape.name}'s icon is ${input.value} now`));
+  return el("label", { class: "note", title: "The colour of its icon on the wardrobe card, where you pick between a cape and its variants" },
+    `${label} `, input, cape.swatch
+      ? el("button", { onclick: (e) => { e.preventDefault(); save(cape, { swatch: null }, `${cape.name}'s icon goes by its colours again`); } }, "Auto")
+      : el("span", {}, " (auto)"));
+}
+
+function deleteButton(cape, warning) {
+  return el("button", {
+    class: "danger",
+    onclick: () => confirm(`Delete ${cape.name}? ${warning}`) &&
+      api("POST", "/admin/capes/delete", { id: cape.id }).then((d) => { apply(d); toast(`Deleted ${cape.id}`); })
+        .catch((e) => toast(e.message, true)),
+  }, "Delete");
+}
+
+// A variant, inside its main cape's card: its own PNG, name, fps and switch; the main cape's access.
+function variantCard(cape) {
+  const front = el("canvas", { class: "front" });
+  const src = `/v1/capes/${cape.id}.png?v=${cape.hash.slice(0, 12)}`;
+  let loaded = null;
+  loadImage(src)
+    .then((image) => { loaded = image; preview(front, el("canvas"), image, cape.frames, cape.fps); })
+    .catch(() => {});
+  const name = el("input", { type: "text", value: cape.name, maxlength: 48, "aria-label": `Name of ${cape.id}` });
+  name.addEventListener("change", () => save(cape, { name: name.value }));
+  const fps = el("input", { type: "number", min: 1, max: 60, value: cape.fps, "aria-label": `Frames per second of ${cape.id}`, disabled: cape.frames < 2 });
+  fps.addEventListener("change", () => save(cape, { fps: Number(fps.value) }));
+  const on = el("input", { type: "checkbox", checked: cape.enabled, "aria-label": `${cape.id} enabled` });
+  on.addEventListener("change", () => save(cape, { enabled: on.checked }));
+  const wearing = cape.wearers.length;
+  return el("div", { class: `variant${cape.enabled ? "" : " off"}` },
+    front,
+    el("div", {},
+      el("div", { class: "row" },
+        name, el("span", { class: "id" }, cape.id),
+        el("span", { class: "note" }, `${cape.width}x${cape.height}, ${cape.frames} frame${cape.frames > 1 ? "s" : ""}`),
+        el("span", { class: "note", title: cape.wearers.map(who).join(", ") }, `${wearing} wearing it`)),
+      el("div", { class: "row", style: "margin-top: 6px" },
+        el("label", { class: "note" }, "fps ", fps),
+        el("label", { class: "switch", title: "Off hides this variant only" }, on, "Enabled"),
+        swatchControl(cape, src),
+        el("button", { onclick: () => loaded && openCape3d(cape.name, src, loaded, cape.frames, cape.fps) }, "Preview on a player"),
+        ...replacePng(cape),
+        el("button", { title: "Takes it out of this group, with the same players allowed",
+          onclick: () => {
+            const main = state.capes.find((c) => c.id === cape.variantOf);
+            save(cape, { variantOf: null, anyone: main?.anyone ?? false, allowed: main?.allowed ?? [] }, `${cape.id} is its own cape now`);
+          } }, "Make it its own cape"),
+        deleteButton(cape, "It comes off everyone wearing it.")),
+      maskBlock(cape)));
 }
 
 function capeCard(cape) {
   const front = el("canvas", { class: "front" });
   const sheet = el("canvas", { class: "sheet" });
-  loadImage(`/v1/capes/${cape.id}.png?v=${cape.hash.slice(0, 12)}`)
-    .then((image) => preview(front, sheet, image, cape.frames, cape.fps))
+  const src = `/v1/capes/${cape.id}.png?v=${cape.hash.slice(0, 12)}`;
+  let loaded = null;
+  loadImage(src)
+    .then((image) => { loaded = image; preview(front, sheet, image, cape.frames, cape.fps); })
     .catch(() => {});
+  const view3d = el("button", { onclick: () => loaded && openCape3d(cape.name, src, loaded, cape.frames, cape.fps) }, "Preview on a player");
 
   const name = el("input", { type: "text", value: cape.name, maxlength: 48, "aria-label": "Name in the wardrobe" });
   name.addEventListener("change", () => save(cape, { name: name.value }));
@@ -426,24 +862,17 @@ function capeCard(cape) {
     return el("label", { class: "switch", title: help }, box, label);
   };
 
-  const replace = el("input", { type: "file", accept: "image/png", hidden: true });
-  replace.addEventListener("change", async () => {
-    const file = replace.files[0];
-    if (!file) return;
-    try {
-      const image = await loadImage(URL.createObjectURL(file));
-      const shape = capeShape(image);
-      if (shape.error) throw new Error(shape.error);
-      const base64 = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1]);
-        reader.readAsDataURL(file);
-      });
-      await save(cape, { png: base64 }, `Replaced the PNG of ${cape.id}`);
-    } catch (err) {
-      toast(`That PNG won't work: ${err.message}`, true);
-    }
-  });
+  const variants = variantsOf(cape.id);
+  // A cape with no variants of its own can become one of another's.
+  const variantOf = variants.length ? null : el("select", { "aria-label": "Variant of" });
+  if (variantOf) {
+    const others = mainCapes().filter((c) => c.id !== cape.id);
+    fillSelect(variantOf, ["", ...others.map((c) => c.id)],
+      Object.fromEntries([["", "None: its own cape"], ...others.map((c) => [c.id, c.name])]), "");
+    variantOf.addEventListener("change", () => variantOf.value && confirm(
+      `Make ${cape.name} a variant of ${variantOf.selectedOptions[0].textContent}? It takes that cape's access instead of its own.`)
+      ? save(cape, { variantOf: variantOf.value }, `${cape.id} is a variant now`) : (variantOf.value = ""));
+  }
 
   const [allowedChips, addRow] = allowedEditor(cape.allowed, (allowed, message) => save(cape, { allowed }, message));
 
@@ -453,32 +882,35 @@ function capeCard(cape) {
 
   return el("div", { class: `cape${cape.enabled ? "" : " off"}` },
     el("div", { class: "preview" }, front, sheet,
-      el("span", { class: "note" }, `${cape.width}x${cape.height}, ${cape.frames} frame${cape.frames > 1 ? "s" : ""}`)),
+      el("span", { class: "note" }, `${cape.width}x${cape.height}, ${cape.frames} frame${cape.frames > 1 ? "s" : ""}`), view3d),
     el("div", {},
       el("div", { class: "head" },
         el("h2", {}, cape.name), el("span", { class: "id" }, cape.id),
         el("span", { class: "grow" },
-          replace,
-          el("button", { onclick: () => replace.click() }, "Replace PNG"),
-          el("button", {
-            class: "danger",
-            onclick: () => confirm(`Delete ${cape.name}? It comes off everyone wearing it.`) &&
-              api("POST", "/admin/capes/delete", { id: cape.id }).then((d) => { apply(d); toast(`Deleted ${cape.id}`); })
-                .catch((e) => toast(e.message, true)),
-          }, "Delete"))),
+          ...replacePng(cape),
+          deleteButton(cape, variants.length
+            ? `It comes off everyone wearing it, and its ${variants.length} variant(s) become capes of their own.`
+            : "It comes off everyone wearing it."))),
       el("div", { class: "grid" },
         el("div", { class: "field" }, el("span", {}, "Name in the wardrobe"), name),
         el("div", { class: "field" }, el("span", {}, "Frames per second"), fps),
         toggle("Enabled", "enabled", "Off hides it from everyone without deleting it"),
-        toggle("Anyone can use it", "anyone", "Every Clientmetics player can pick it")),
+        toggle("Anyone can use it", "anyone", "Every Clientmetics player can pick it"),
+        toggle("Recolourable", "recolourable", "Players pick its colours in the wardrobe (and everyone sees them): each section of its mask, or the whole cape without one. Its variants share the colours. Uploading a mask turns this on"),
+        variantOf && el("div", { class: "field" }, el("span", {}, "Variant of"), variantOf)),
       el("div", { class: "block" },
         el("div", { class: "label" }, cape.anyone
           ? "Allowed players (not needed while anyone can use it, but kept for when that's off)"
           : "Allowed players"),
         allowedChips, addRow),
+      maskBlock(cape),
       el("div", { class: "block" },
         el("div", { class: "label" }, "Wearing it"),
-        el("div", { class: "chips" }, wearers))));
+        el("div", { class: "chips" }, wearers)),
+      variants.length ? el("div", { class: "block" },
+        el("div", { class: "label" }, `Variants (one wardrobe card with ${cape.name}; its access and players above count for them too)`),
+        el("div", { class: "row", style: "margin-bottom: 8px" }, swatchControl(cape, src, `${cape.name}'s own icon`)),
+        el("div", { class: "variants" }, variants.map(variantCard))) : null));
 }
 
 // The allowed-player chips (each with a remove button) and the "add a player" row, for a list

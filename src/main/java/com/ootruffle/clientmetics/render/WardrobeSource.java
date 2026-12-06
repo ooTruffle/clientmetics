@@ -111,6 +111,47 @@ public abstract class WardrobeSource {
     /** The Clientmetics server's capes and other cosmetics (this mod's own among them). */
     public static final WardrobeSource CLIENTMETICS = new Clientmetics();
 
+    /**
+     * Shows this variant on its cape's wardrobe card, and wears it if you wear that card's cape
+     * (choosing on another card leaves what you wear alone).
+     */
+    public static void pickCapeVariant(com.ootruffle.clientmetics.net.RecolourApi.Cape variant) {
+        final Config c = Config.get();
+        final String main = variant.variantOf() != null ? variant.variantOf() : variant.id();
+        boolean wearingThisCape = false;
+        for (java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Cape> group : Clientmetics.capeGroups()) {
+            if (group.get(0).id().equals(main)) {
+                for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : group) {
+                    wearingThisCape |= cape.id().equals(c.serverCape);
+                }
+            }
+        }
+        if (c.serverCapeVariants == null) {
+            c.serverCapeVariants = new java.util.HashMap<>();
+        }
+        c.serverCapeVariants.put(main, variant.id());
+        if (wearingThisCape) {
+            Recolours.setOwnCape(variant.id()); // Saves the config too.
+        } else {
+            Config.save();
+        }
+    }
+
+    /**
+     * The Clientmetics tab's cape on this card and its variants (the cape first), or an empty list
+     * if it isn't one of those capes or has none.
+     */
+    public static java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Cape> capeVariants(Item item) {
+        for (java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Cape> group : Clientmetics.capeGroups()) {
+            for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : group) {
+                if (group.size() > 1 && com.ootruffle.clientmetics.asset.ServerCapes.path(cape).equals(item.key)) {
+                    return group;
+                }
+            }
+        }
+        return java.util.Collections.emptyList();
+    }
+
     private static WardrobeSource current = LabyModFiles.offlineCatalog() ? LABYMOD_CATALOG : LUNAR;
 
     /**
@@ -758,7 +799,7 @@ public abstract class WardrobeSource {
         private CatalogState view;
         private PreviewRenderer.LabyModPreview outfit = new PreviewRenderer.LabyModPreview(List.of(), null);
 
-        @Override public String name() { return "LabyMod Catalog"; }
+        @Override public String name() { return "LabyMod"; }
         @Override public boolean available() { return LabyModFiles.catalogPreview(); }
         @Override protected Object state() {
             final var catalog = LabyModCatalog.get();
@@ -773,7 +814,7 @@ public abstract class WardrobeSource {
         }
         @Override public String status() {
             if (!loaded()) {
-                return LabyModFiles.offlineCatalog() ? "Offline catalog file unavailable." : "Loading LabyMod catalog...";
+                return LabyModFiles.offlineCatalog() ? "Offline catalog file unavailable." : "Loading LabyMod...";
             }
             return canToggle() ? "Click a card to equip or remove it locally."
                     : "Select a card with a preview to inspect it.";
@@ -944,7 +985,7 @@ public abstract class WardrobeSource {
         @Override protected Object state() {
             final Config c = Config.get();
             final StringBuilder key = new StringBuilder();
-            key.append(c.serverCape);
+            key.append(c.serverCape).append(c.serverCapeVariants);
             for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : capes()) {
                 key.append('|').append(cape);
             }
@@ -976,6 +1017,26 @@ public abstract class WardrobeSource {
             return c.enabled && c.recolours ? Recolours.availableItems() : Collections.emptyList();
         }
 
+        /** The capes you may pick, each with its variants after it (a variant whose cape isn't there stands alone). */
+        private static java.util.List<java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Cape>> capeGroups() {
+            final java.util.Map<String, java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Cape>> groups = new java.util.LinkedHashMap<>();
+            final java.util.Set<String> ids = new java.util.HashSet<>();
+            for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : capes()) {
+                ids.add(cape.id());
+            }
+            for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : capes()) {
+                if (cape.variantOf() == null || !ids.contains(cape.variantOf())) {
+                    groups.computeIfAbsent(cape.id(), k -> new java.util.ArrayList<>()).add(0, cape);
+                }
+            }
+            for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : capes()) {
+                if (cape.variantOf() != null && groups.containsKey(cape.variantOf())) {
+                    groups.get(cape.variantOf()).add(cape);
+                }
+            }
+            return new java.util.ArrayList<>(groups.values());
+        }
+
         private static java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Cape> capes() {
             final Config c = Config.get();
             return c.enabled && c.recolours ? Recolours.availableCapes() : Collections.emptyList();
@@ -1001,9 +1062,23 @@ public abstract class WardrobeSource {
         @Override
         protected void build(Object raw, List<Item> owned, List<Item> equipped) {
             final Config c = Config.get();
-            for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : capes()) {
-                final Item item = new Item(com.ootruffle.clientmetics.asset.ServerCapes.path(cape), cape.name(), "cape",
-                        cape.id().equals(c.serverCape), true, -1, null);
+            // One card per cape and its variants: showing the one you wear, else the one last picked
+            // on that card, else the cape itself.
+            for (java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Cape> group : capeGroups()) {
+                com.ootruffle.clientmetics.net.RecolourApi.Cape shown = group.get(0);
+                final String picked = c.serverCapeVariants == null ? null : c.serverCapeVariants.get(group.get(0).id());
+                boolean worn = false;
+                for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : group) {
+                    if (cape.id().equals(picked) && !worn) {
+                        shown = cape;
+                    }
+                    if (cape.id().equals(c.serverCape)) {
+                        shown = cape;
+                        worn = true;
+                    }
+                }
+                final Item item = Item.serverItem(com.ootruffle.clientmetics.asset.ServerCapes.path(shown), shown.colourKey(0),
+                        group.get(0).name(), "cape", worn);
                 owned.add(item);
                 if (item.equipped) equipped.add(item);
             }

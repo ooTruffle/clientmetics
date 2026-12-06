@@ -51,7 +51,7 @@ public final class Cloaks {
         }
         if (PreviewRenderer.isAuroraPreview(uuid)) {
             final String cape = PreviewRenderer.auroraCape();
-            return cape == null ? null : Textures.get(cape, Textures.Kind.CLOAK);
+            return cape == null ? null : Textures.get(ServerCapes.ownPath(cape), Textures.Kind.CLOAK);
         }
         final var preview = PreviewRenderer.labyModPreview(uuid);
         if (preview != null) {
@@ -65,7 +65,7 @@ public final class Cloaks {
         // A cape the Clientmetics server gives this player beats every client's cape.
         final RecolourApi.Cape server = PreviewRenderer.isPreviewing() ? null : Recolours.serverCape(uuid);
         if (server != null) {
-            return Textures.get(ServerCapes.path(server), Textures.Kind.CLOAK);
+            return Textures.get(ServerCapes.path(server, uuid), Textures.Kind.CLOAK);
         }
         final String badlion = config.badlionOn() && !PreviewRenderer.isPreviewing()
                 ? BadlionCosmeticManager.cape(uuid) : null;
