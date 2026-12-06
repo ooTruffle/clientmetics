@@ -50,13 +50,20 @@ public final class Recolours {
 
     /** Clientmetics users around us -> their colours (RGB) by cosmetic key. */
     private static final Map<UUID, Map<String, Integer>> REMOTE = new ConcurrentHashMap<>();
-    /** The bell collar, this mod's own cosmetic: drawn by {@code BellCollar}. */
+    /**
+     * The bell collar and the ArkoSharks, this mod's own cosmetics, as the server names the items
+     * they became. Before that, older versions wore them by these names too.
+     */
     public static final String BELL_COLLAR = "bell_collar";
-    /** Its key for colours. */
+    public static final String ARKOSHARK = "arkoshark";
+    public static final String ARKOSHARK_TECH = "arkoshark_tech";
+    /** The bell collar's key for colours ({@link RecolourApi.Item#colourKey()}). */
     public static final String BELL_COLLAR_KEY = "clientmetics:" + BELL_COLLAR;
 
-    /** Clientmetics users around us -> the extras they wear -> whether it jingles. */
-    private static final Map<UUID, Map<String, Boolean>> REMOTE_WEAR = new ConcurrentHashMap<>();
+    /** Clientmetics users around us -> the cape the server gives them (see {@code ServerCapes}). */
+    private static final Map<UUID, RecolourApi.Cape> REMOTE_CAPES = new ConcurrentHashMap<>();
+    /** Clientmetics users around us -> the other uploaded cosmetics they wear (see {@code ServerItems}). */
+    private static final Map<UUID, java.util.List<RecolourApi.Item>> REMOTE_ITEMS = new ConcurrentHashMap<>();
     /** Our own colours, by cosmetic key. Copy-on-write so the render thread never sees a half-made change. */
     private static volatile Map<String, Integer> own = load();
     private static final AtomicReference<Set<UUID>> PENDING = new AtomicReference<>();
@@ -81,6 +88,9 @@ public final class Recolours {
     private static long nextAttempt;
     private static long backoff = MIN_BACKOFF_MS;
     private static volatile boolean ownDirty = true;
+    /** When we last asked what we may pick outside a multiplayer world (0: not yet this launch). */
+    private static volatile long lastPicksRefresh;
+    private static final long PICKS_REFRESH_MS = 60_000;
     private static volatile String status = "";
 
     private Recolours() {}
@@ -100,36 +110,122 @@ public final class Recolours {
         return rgb == null ? -1 : rgb & 0xFFFFFF;
     }
 
-    /**
-     * Whether this player wears the extra, and whether it jingles: null if they don't wear it,
-     * else {@code TRUE} if it jingles. You wear it when it's been granted to you and is switched on.
-     * Any thread.
-     */
-    public static Boolean wears(UUID uuid, String extra) {
+    /** The cape the server gives this player, or null. Any thread. */
+    public static RecolourApi.Cape serverCape(UUID uuid) {
         final Config config = Config.get();
         if (uuid == null || !config.enabled || !config.recolours) {
             return null;
         }
-        if (uuid.equals(self)) {
-            return granted(extra) && config.bellCollar ? config.bellJingle : null;
+        return uuid.equals(self) ? ownCape() : REMOTE_CAPES.get(uuid);
+    }
+
+    /** The server capes you may pick (as of the last sync). */
+    public static java.util.List<RecolourApi.Cape> availableCapes() {
+        final java.util.List<Config.ServerCape> saved = Config.get().serverCapes;
+        final java.util.List<RecolourApi.Cape> out = new java.util.ArrayList<>();
+        if (saved != null) {
+            for (Config.ServerCape c : saved) {
+                if (c != null && c.id != null && c.hash != null) {
+                    out.add(new RecolourApi.Cape(c.id, c.name == null ? c.id : c.name, c.hash, Math.max(1, c.fps)));
+                }
+            }
         }
-        final Map<String, Boolean> extras = REMOTE_WEAR.get(uuid);
-        return extras == null ? null : extras.get(extra);
+        return out;
     }
 
-    /** Whether the colour server lets you wear this extra (as of the last sync). */
-    public static boolean granted(String extra) {
-        final java.util.List<String> list = Config.get().grantedExtras;
-        return list != null && list.contains(extra);
+    /** The server cape you picked, if you may still wear it, or null. */
+    public static RecolourApi.Cape ownCape() {
+        final String id = Config.get().serverCape;
+        if (id == null || id.isEmpty()) {
+            return null;
+        }
+        for (RecolourApi.Cape cape : availableCapes()) {
+            if (cape.id().equals(id)) {
+                return cape;
+            }
+        }
+        return null;
     }
 
-    /**
-     * Whether this mod's own shoulder models (the ArkoSharks) are yours to wear: locked to the same
-     * grant as the bell collar, and to cosmetic colours being on (which is what fetches the grant).
-     */
-    public static boolean ownModelsUnlocked() {
+    /** Picks a server cape to wear (null for none), saves it and sends it on the next sync. */
+    public static void setOwnCape(String id) {
+        Config.get().serverCape = id == null ? "" : id;
+        Config.save();
+        ownDirty = true;
+    }
+
+    /** The other uploaded cosmetics this player wears (one per slot), or an empty list. Any thread. */
+    public static java.util.List<RecolourApi.Item> serverItems(UUID uuid) {
         final Config config = Config.get();
-        return config.enabled && config.recolours && granted(BELL_COLLAR);
+        if (uuid == null || !config.enabled || !config.recolours) {
+            return java.util.Collections.emptyList();
+        }
+        if (uuid.equals(self)) {
+            return ownItems();
+        }
+        final java.util.List<RecolourApi.Item> items = REMOTE_ITEMS.get(uuid);
+        return items == null ? java.util.Collections.emptyList() : items;
+    }
+
+    /** The uploaded cosmetics you may pick (as of the last sync). */
+    public static java.util.List<RecolourApi.Item> availableItems() {
+        final java.util.List<Config.ServerItem> saved = Config.get().serverItemsAvailable;
+        final java.util.List<RecolourApi.Item> out = new java.util.ArrayList<>();
+        if (saved != null) {
+            for (Config.ServerItem c : saved) {
+                final RecolourApi.Item item = c == null ? null : c.item();
+                if (item != null) {
+                    out.add(item);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The uploaded cosmetics you picked that you may still wear, one per slot. */
+    public static java.util.List<RecolourApi.Item> ownItems() {
+        final java.util.List<String> picked = Config.get().serverItems;
+        if (picked == null || picked.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        final java.util.List<RecolourApi.Item> available = availableItems();
+        final java.util.List<RecolourApi.Item> out = new java.util.ArrayList<>();
+        final Set<String> slots = new HashSet<>();
+        for (String id : picked) {
+            for (RecolourApi.Item item : available) {
+                if (item.id().equals(id) && slots.add(item.slot())) {
+                    out.add(item);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Puts on an uploaded cosmetic (taking off whatever was in its slot), or takes it off if worn. */
+    public static void toggleOwnItem(String id) {
+        final Config config = Config.get();
+        final java.util.List<String> next = new java.util.ArrayList<>();
+        final java.util.List<RecolourApi.Item> worn = ownItems();
+        RecolourApi.Item picked = null;
+        for (RecolourApi.Item item : availableItems()) {
+            if (item.id().equals(id)) {
+                picked = item;
+            }
+        }
+        boolean wasOn = false;
+        for (RecolourApi.Item item : worn) {
+            if (item.id().equals(id)) {
+                wasOn = true;
+            } else if (picked == null || !item.slot().equals(picked.slot())) {
+                next.add(item.id());
+            }
+        }
+        if (!wasOn && picked != null) {
+            next.add(id);
+        }
+        config.serverItems = next;
+        Config.save();
+        ownDirty = true;
     }
 
     /** Sends what you wear (after a switch changed) on the next sync. */
@@ -198,6 +294,9 @@ public final class Recolours {
             ticks = SYNC_INTERVAL_TICKS; // Sync straight away.
             WORKER.execute(active ? Recolours::reset : Recolours::leave);
         }
+        if (!active && lastPicksRefresh == 0) {
+            refreshPicks(); // Once a launch, so the wardrobe has them before you join a server.
+        }
         if (!active || ++ticks < SYNC_INTERVAL_TICKS) {
             return;
         }
@@ -217,10 +316,47 @@ public final class Recolours {
         }
     }
 
+    /**
+     * Asks the server which capes and other cosmetics you may pick, when there's no regular sync
+     * to say (the title screen, singleplayer): on launch, and when the wardrobe opens, at most once
+     * a minute. Sends nothing of yours and looks nobody up. Client thread.
+     */
+    public static void refreshPicks() {
+        final Config config = Config.get();
+        final long now = System.currentTimeMillis();
+        if (wasActive || !config.enabled || !config.recolours || !config.termsNoticeSeen
+                || now - lastPicksRefresh < PICKS_REFRESH_MS) {
+            return;
+        }
+        lastPicksRefresh = now;
+        WORKER.execute(() -> {
+            try {
+                final long at = System.currentTimeMillis();
+                if (token == null || token.expiresAt - TOKEN_REFRESH_MARGIN_MS < at) {
+                    token = RecolourApi.login(Game.get().sessionName());
+                    ownDirty = true;
+                }
+                final RecolourApi.SyncResult result = RecolourApi.sync(token, null, false, null, null,
+                        Config.get().bellJingle, Collections.emptySet());
+                if (result.availableItems != null) {
+                    updateAvailableItems(result.availableItems);
+                }
+                if (result.available != null) {
+                    updateAvailableCapes(result.available);
+                }
+            } catch (RecolourApi.Unauthorized e) {
+                token = null;
+            } catch (Exception e) {
+                Clientmetics.LOGGER.warn("Couldn't ask the Clientmetics server what you may wear: {}", e.toString());
+            }
+        });
+    }
+
     private static void reset() {
         looked.clear();
         REMOTE.clear();
-        REMOTE_WEAR.clear();
+        REMOTE_CAPES.clear();
+        REMOTE_ITEMS.clear();
         lastSync = 0;
         ownDirty = true;
     }
@@ -228,7 +364,8 @@ public final class Recolours {
     private static void leave() {
         PENDING.set(null);
         REMOTE.clear();
-        REMOTE_WEAR.clear();
+        REMOTE_CAPES.clear();
+        REMOTE_ITEMS.clear();
         looked.clear();
         final RecolourApi.Token t = token;
         if (t != null) {
@@ -265,7 +402,8 @@ public final class Recolours {
             ownDirty = false;
             final RecolourApi.SyncResult result;
             try {
-                result = RecolourApi.sync(token, sendOwn ? own : null, sendOwn ? ownWear() : null, visible);
+                result = RecolourApi.sync(token, sendOwn ? own : null,
+                        sendOwn, Config.get().serverCape, ownItemIds(), Config.get().bellJingle, visible);
             } catch (Exception e) {
                 if (sendOwn) {
                     ownDirty = true;
@@ -275,7 +413,8 @@ public final class Recolours {
             final Map<UUID, Map<String, Integer>> found = result.colours;
             // Everyone looked up is answered for: anyone missing has no colours (or stopped the mod).
             REMOTE.keySet().retainAll(visible);
-            REMOTE_WEAR.keySet().retainAll(visible);
+            REMOTE_CAPES.keySet().retainAll(visible);
+            REMOTE_ITEMS.keySet().retainAll(visible);
             for (UUID uuid : visible) {
                 final Map<String, Integer> map = found.get(uuid);
                 if (map == null) {
@@ -283,21 +422,24 @@ public final class Recolours {
                 } else {
                     REMOTE.put(uuid, Collections.unmodifiableMap(map));
                 }
-                final Map<String, Boolean> extras = result.wear.get(uuid);
-                if (extras == null) {
-                    REMOTE_WEAR.remove(uuid);
+                final RecolourApi.Cape cape = result.capes.get(uuid);
+                if (cape == null) {
+                    REMOTE_CAPES.remove(uuid);
                 } else {
-                    REMOTE_WEAR.put(uuid, Collections.unmodifiableMap(extras));
+                    REMOTE_CAPES.put(uuid, cape);
+                }
+                final java.util.List<RecolourApi.Item> items = result.items.get(uuid);
+                if (items == null) {
+                    REMOTE_ITEMS.remove(uuid);
+                } else {
+                    REMOTE_ITEMS.put(uuid, java.util.List.copyOf(items));
                 }
             }
-            final java.util.List<String> granted = new java.util.ArrayList<>(new java.util.TreeSet<>(result.granted));
-            if (!granted.equals(Config.get().grantedExtras)) {
-                final boolean before = granted(BELL_COLLAR);
-                Config.get().grantedExtras = granted;
-                Config.save();
-                if (!before && granted(BELL_COLLAR)) {
-                    ownDirty = true; // Just granted: send that we wear it.
-                }
+            if (result.availableItems != null) {
+                updateAvailableItems(result.availableItems);
+            }
+            if (result.available != null) {
+                updateAvailableCapes(result.available);
             }
             looked.clear();
             looked.addAll(visible);
@@ -317,14 +459,106 @@ public final class Recolours {
         }
     }
 
-    /** What we wear, for the server: extra -> jingles. */
-    private static Map<String, Boolean> ownWear() {
+    /** Saves the capes the server lets us pick, and drops our pick if it's no longer one of them. */
+    private static void updateAvailableCapes(java.util.List<RecolourApi.Cape> available) {
         final Config config = Config.get();
-        final Map<String, Boolean> out = new TreeMap<>();
-        if (config.bellCollar && granted(BELL_COLLAR)) {
-            out.put(BELL_COLLAR, config.bellJingle);
+        if (available.equals(availableCapes())) {
+            return;
+        }
+        final java.util.List<Config.ServerCape> saved = new java.util.ArrayList<>();
+        boolean stillAllowed = false;
+        for (RecolourApi.Cape cape : available) {
+            final Config.ServerCape c = new Config.ServerCape();
+            c.id = cape.id();
+            c.name = cape.name();
+            c.hash = cape.hash();
+            c.fps = cape.fps();
+            saved.add(c);
+            stillAllowed |= cape.id().equals(config.serverCape);
+        }
+        config.serverCapes = saved;
+        if (!stillAllowed && config.serverCape != null && !config.serverCape.isEmpty()) {
+            config.serverCape = "";
+        }
+        Config.save();
+    }
+
+    private static java.util.List<String> ownItemIds() {
+        final java.util.List<String> out = new java.util.ArrayList<>();
+        for (RecolourApi.Item item : ownItems()) {
+            out.add(item.id());
         }
         return out;
+    }
+
+    /** Saves the uploaded cosmetics the server lets us pick, and drops picks that are no longer among them. */
+    private static void updateAvailableItems(java.util.List<RecolourApi.Item> available) {
+        final Config config = Config.get();
+        if (!config.extrasMigrated && pickOldExtras(available)) {
+            return;
+        }
+        if (available.equals(availableItems())) {
+            return;
+        }
+        final java.util.List<Config.ServerItem> saved = new java.util.ArrayList<>();
+        final Set<String> ids = new HashSet<>();
+        for (RecolourApi.Item item : available) {
+            saved.add(Config.ServerItem.of(item));
+            ids.add(item.id());
+        }
+        config.serverItemsAvailable = saved;
+        if (config.serverItems != null) {
+            config.serverItems = new java.util.ArrayList<>(config.serverItems);
+            config.serverItems.retainAll(ids);
+        }
+        Config.save();
+    }
+
+    /**
+     * The first time the server offers the bell collar or an ArkoShark as items, picks the ones you
+     * wore before they were (their old switches), keeping what else you picked where the slot's
+     * free. True if it did (and saved everything).
+     */
+    private static boolean pickOldExtras(java.util.List<RecolourApi.Item> available) {
+        final Config config = Config.get();
+        final Map<String, RecolourApi.Item> byId = new java.util.HashMap<>();
+        for (RecolourApi.Item item : available) {
+            byId.put(item.id(), item);
+        }
+        if (!byId.containsKey(BELL_COLLAR) && !byId.containsKey(ARKOSHARK) && !byId.containsKey(ARKOSHARK_TECH)) {
+            return false; // An older server, or none of them is yours (yet).
+        }
+        final java.util.List<String> picks = new java.util.ArrayList<>();
+        final Set<String> slots = new HashSet<>();
+        final java.util.List<String> wanted = new java.util.ArrayList<>();
+        if (config.bellCollar) {
+            wanted.add(BELL_COLLAR);
+        }
+        if (config.arkoShark) {
+            wanted.add(ARKOSHARK);
+        }
+        if (config.arkoSharkTech) {
+            wanted.add(ARKOSHARK_TECH);
+        }
+        if (config.serverItems != null) {
+            wanted.addAll(config.serverItems);
+        }
+        for (String id : wanted) {
+            final RecolourApi.Item item = byId.get(id);
+            if (item != null && !picks.contains(id) && slots.add(item.slot())) {
+                picks.add(id);
+            }
+        }
+        final java.util.List<Config.ServerItem> saved = new java.util.ArrayList<>();
+        for (RecolourApi.Item item : available) {
+            saved.add(Config.ServerItem.of(item));
+        }
+        config.serverItemsAvailable = saved;
+        config.serverItems = picks;
+        config.extrasMigrated = true;
+        Config.save();
+        ownDirty = true;
+        return true;
     }
 
     // ---- colours.json ----

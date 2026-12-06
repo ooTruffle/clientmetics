@@ -299,6 +299,7 @@ Without OneConfig, edit `config/clientmetics/config.json` (read at startup):
 | `aurora` | `false` | Show Aurora Client capes using public UUID lookups |
 | `showOwn` | `true` | Your own outfit in third person |
 | `showCloaks`, `showHats`, `showBodywear`, `showGeckolib` | `true` | Per type |
+| `overPolyPlusCapes` | `false` | With PolyPlus 2.6+, show Clientmetics cloaks over PolyPlus capes (and anything else PolyPlus ranks above Clientmetics) |
 | `animate` | `true` | GeckoLib animations |
 | `maxPlayers` | `200` | Nearest players subscribed |
 | `debug` | `false` | Log pushes and asset loads |

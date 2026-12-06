@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "package": "com.ootruffle.clientmetics.mixins",
+  "compatibilityLevel": "JAVA_8",
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "client": [
+    "PolyPlusCapeOrderMixin",
+    "PolyPlusCapeProviderAccessor",
+    "PolyPlusCapeProviderMixin",
+    "PolyPlusCapeResolverMixin",
+    "PolyPlusCapeSourcesMixin"
+  ]
+}

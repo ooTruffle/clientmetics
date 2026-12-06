@@ -88,6 +88,7 @@ public final class Clientmetics implements ModInitializer {
 
     /** The wardrobe screen (drawn with PolyCompose). */
     public static net.minecraft.client.gui.GuiScreen wardrobeScreen() {
+        com.ootruffle.clientmetics.cosmetic.Recolours.refreshPicks();
         return com.ootruffle.clientmetics.compat.compose.ComposeWardrobe.create();
     }
 

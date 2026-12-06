@@ -18,6 +18,7 @@
     "RendererLivingEntityAccessor",
     "RenderMixin",
     "RenderPlayerArmMixin",
-    "RenderPlayerMixin"
+    "RenderPlayerMixin",
+    "SoundHandlerAccessor"
   ]
 }

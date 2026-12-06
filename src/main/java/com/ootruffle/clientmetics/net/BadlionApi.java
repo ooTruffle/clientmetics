@@ -3,10 +3,12 @@ package com.ootruffle.clientmetics.net;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.compat.ClientTagCompat;
+import com.ootruffle.clientmetics.cosmetic.BadlionCosmetic;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -15,6 +17,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,6 +47,29 @@ public final class BadlionApi {
             .build();
 
     private BadlionApi() {}
+
+    /** Each player's outfit, in the same order as {@code uuids} (empty for players with none). */
+    public static List<List<BadlionCosmetic>> outfits(UUID self, String name, List<UUID> uuids) throws Exception {
+        final JsonObject response = bulk(self, name, uuids);
+        final JsonArray results = response.has("d") && response.get("d").isJsonArray()
+                ? response.getAsJsonArray("d") : new JsonArray();
+        final List<List<BadlionCosmetic>> out = new ArrayList<>(uuids.size());
+        for (int i = 0; i < uuids.size(); i++) {
+            final List<BadlionCosmetic> outfit = new ArrayList<>();
+            if (i < results.size() && results.get(i).isJsonObject()) {
+                final JsonObject entry = results.get(i).getAsJsonObject();
+                final JsonArray list = entry.has("d") && entry.get("d").isJsonArray()
+                        ? entry.getAsJsonArray("d") : new JsonArray();
+                for (JsonElement element : list) {
+                    if (element.isJsonObject()) {
+                        outfit.add(BadlionCosmetic.decode(element.getAsJsonObject()));
+                    }
+                }
+            }
+            out.add(Collections.unmodifiableList(outfit));
+        }
+        return out;
+    }
 
     /** Looks up each UUID in order; the returned {@code d} entries line up with {@code uuids}. */
     public static JsonObject bulk(UUID self, String name, List<UUID> uuids) throws Exception {

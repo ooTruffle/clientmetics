@@ -13,8 +13,9 @@ import org.spongepowered.asm.mixin.injection.At;
  * <p>
  * It changes the return value (rather than cancelling the method), at a lower priority than
  * PolyPlus's own hook (1500), so PolyPlus still sees the result. Cloak textures are in the
- * {@code clientmetics} namespace, which PolyPlus recognises as another mod's cape: it keeps it,
- * or replaces it with the PolyPlus cape when "Show over Clientmetics" is on.
+ * {@code clientmetics} namespace, which PolyPlus recognises as another mod's cape. Before 2.6 it
+ * kept it (or replaced it when "Show over Clientmetics" was on); from 2.6 Clientmetics is one of
+ * its ranked cape providers (see {@code compat.polyplus.ClientmeticsCapeSource}).
  * <p>
  * It must also run after Cera's hook (default priority 1000), which returns the player's OptiFine
  * cape whenever they have one and ignores the value it was given: before Cera, our cloak was

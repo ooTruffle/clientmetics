@@ -1,0 +1,7 @@
+{
+  "host": "your-server-host",
+  "user": "your-ssh-user",
+  "dir": "/opt/clientmetics-server",
+  "pm2": "clientmetics",
+  "port": 8788
+}

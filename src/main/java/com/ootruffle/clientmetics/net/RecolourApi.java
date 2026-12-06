@@ -63,14 +63,46 @@ public final class RecolourApi {
         }
     }
 
+    /** A cape uploaded to the server: fetched from {@code /v1/capes/<id>.png}, checked against its SHA-256. */
+    public record Cape(String id, String name, String hash, int fps) {}
+
+    /**
+     * Another cosmetic uploaded to the server: a Blockbench model ({@code geo}), an OBJ ({@code obj}),
+     * an elytra texture ({@code elytra}), a bell collar ({@code collar}: {@code files} bell, clasp,
+     * strap and sound1..4) or the ArkoShark Plush ({@code plush}). Its files are SHA-256s, fetched
+     * from {@code /v1/items/<sha256>}; {@code model}, {@code texture} (a collar's) and
+     * {@code animation} may be null, and {@code files} holds every one by kind. Placement is in
+     * pixels and degrees (OBJ only). {@code jingle}: whether the wearer's collar jingles.
+     */
+    public record Item(String id, String type, String name, String slot, String attach, String model, String texture,
+                       String animation, float x, float y, float z, float pitch, float yaw, float roll, float scale,
+                       Map<String, String> files, boolean jingle) {
+
+        /** One of its files by kind (bell, sound1, ...), or null. */
+        public String file(String kind) {
+            return files == null ? null : files.get(kind);
+        }
+
+        /** Its key for colours (the bell collar's is the one it had before it was an item). */
+        public String colourKey() {
+            return "clientmetics:" + id;
+        }
+    }
+
     /** What a sync found out. */
     public static final class SyncResult {
         /** Players looked up -> their colours (RGB) by cosmetic key. */
         public final Map<UUID, Map<String, Integer>> colours = new HashMap<>();
-        /** Players looked up -> the extras they wear -> whether it jingles. */
-        public final Map<UUID, Map<String, Boolean>> wear = new HashMap<>();
-        /** The extras the server lets us wear. */
-        public final java.util.Set<String> granted = new java.util.HashSet<>();
+        /** Players looked up -> the cape the server gives them. */
+        public final Map<UUID, Cape> capes = new HashMap<>();
+        /** The cape the server gives us, or null. */
+        public Cape ownCape;
+        /** The capes we may pick, or null if the server didn't say. */
+        public java.util.List<Cape> available;
+        /** Players looked up -> the other uploaded cosmetics they wear. */
+        public final Map<UUID, java.util.List<Item>> items = new HashMap<>();
+        /** The uploaded cosmetics we may pick, or null if the server didn't say (an older server). */
+        public java.util.List<Item> availableItems;
     }
 
     private RecolourApi() {}
@@ -93,28 +125,33 @@ public final class RecolourApi {
     }
 
     /**
-     * Refreshes our presence, replaces our colours if {@code colours} isn't null and what we wear if
-     * {@code wear} (extra -> jingles) isn't, and returns the colours and extras of the Clientmetics
-     * users among {@code lookup}, and the extras we're allowed.
+     * Refreshes our presence, replaces our colours if {@code colours} isn't null and, if
+     * {@code sendCape}, our cape, items and whether our collar jingles, and returns the colours,
+     * capes and items of the Clientmetics users among {@code lookup}, and what we may pick.
      */
-    public static SyncResult sync(Token token, Map<String, Integer> colours, Map<String, Boolean> wear,
+    public static SyncResult sync(Token token, Map<String, Integer> colours,
+                                  boolean sendCape, String ownCape, Collection<String> ownItems, boolean jingle,
                                   Collection<UUID> lookup) throws IOException {
         final JsonObject body = new JsonObject();
+        if (sendCape) {
+            final JsonArray picked = new JsonArray();
+            if (ownItems != null) {
+                ownItems.forEach(id -> picked.add(new JsonPrimitive(id)));
+            }
+            body.add("items", picked);
+            body.addProperty("jingle", jingle);
+            if (ownCape == null || ownCape.isEmpty()) {
+                body.add("cape", com.google.gson.JsonNull.INSTANCE);
+            } else {
+                body.addProperty("cape", ownCape);
+            }
+        }
         if (colours != null) {
             final JsonObject own = new JsonObject();
             for (Map.Entry<String, Integer> e : colours.entrySet()) {
                 own.addProperty(e.getKey(), hex(e.getValue()));
             }
             body.add("colours", own);
-        }
-        if (wear != null) {
-            final JsonObject worn = new JsonObject();
-            for (Map.Entry<String, Boolean> e : wear.entrySet()) {
-                final JsonObject settings = new JsonObject();
-                settings.addProperty("jingle", e.getValue());
-                worn.add(e.getKey(), settings);
-            }
-            body.add("wear", worn);
         }
         final JsonArray lookupArray = new JsonArray();
         // add(JsonPrimitive), not add(String): 1.8.9 ships Gson 2.2.4.
@@ -123,31 +160,38 @@ public final class RecolourApi {
 
         final JsonObject response = post("/v1/sync", token, body);
         final SyncResult result = new SyncResult();
-        final JsonElement granted = response.get("granted");
-        if (granted != null && granted.isJsonArray()) {
-            for (JsonElement id : granted.getAsJsonArray()) {
-                if (id.isJsonPrimitive()) {
-                    result.granted.add(id.getAsString());
-                }
-            }
-        }
-        final JsonElement worn = response.get("wear");
-        if (worn != null && worn.isJsonObject()) {
-            for (Map.Entry<String, JsonElement> player : worn.getAsJsonObject().entrySet()) {
+        final JsonElement capes = response.get("capes");
+        if (capes != null && capes.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> player : capes.getAsJsonObject().entrySet()) {
                 final UUID uuid = parseUuid(player.getKey());
-                if (uuid == null || !player.getValue().isJsonObject()) {
-                    continue;
-                }
-                final Map<String, Boolean> extras = new HashMap<>();
-                for (Map.Entry<String, JsonElement> e : player.getValue().getAsJsonObject().entrySet()) {
-                    final JsonElement jingle = e.getValue().isJsonObject() ? e.getValue().getAsJsonObject().get("jingle") : null;
-                    extras.put(e.getKey(), jingle == null || !jingle.isJsonPrimitive() || jingle.getAsBoolean());
-                }
-                if (!extras.isEmpty()) {
-                    result.wear.put(uuid, extras);
+                final Cape cape = parseCape(player.getValue());
+                if (uuid != null && cape != null) {
+                    result.capes.put(uuid, cape);
                 }
             }
         }
+        result.ownCape = parseCape(response.get("cape"));
+        final JsonElement available = response.get("available");
+        if (available != null && available.isJsonArray()) {
+            result.available = new java.util.ArrayList<>();
+            for (JsonElement entry : available.getAsJsonArray()) {
+                final Cape parsed = parseCape(entry);
+                if (parsed != null) {
+                    result.available.add(parsed);
+                }
+            }
+        }
+        final JsonElement items = response.get("items");
+        if (items != null && items.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> player : items.getAsJsonObject().entrySet()) {
+                final UUID uuid = parseUuid(player.getKey());
+                final java.util.List<Item> playerItems = parseItems(player.getValue());
+                if (uuid != null && playerItems != null && !playerItems.isEmpty()) {
+                    result.items.put(uuid, playerItems);
+                }
+            }
+        }
+        result.availableItems = parseItems(response.get("availableItems"));
         final Map<UUID, Map<String, Integer>> out = result.colours;
         final JsonElement all = response.get("colours");
         if (all == null || !all.isJsonObject()) {
@@ -190,6 +234,183 @@ public final class RecolourApi {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private static Cape parseCape(JsonElement element) {
+        if (element == null || !element.isJsonObject()) {
+            return null;
+        }
+        final JsonObject cape = element.getAsJsonObject();
+        final JsonElement id = cape.get("id");
+        final JsonElement hash = cape.get("hash");
+        final JsonElement fps = cape.get("fps");
+        final JsonElement name = cape.get("name");
+        if (id == null || !id.isJsonPrimitive() || hash == null || !hash.isJsonPrimitive()) {
+            return null;
+        }
+        final String idText = id.getAsString();
+        final String hashText = hash.getAsString();
+        if (!idText.matches("[a-z0-9_-]{1,32}") || !hashText.matches("[0-9a-f]{64}")) {
+            return null;
+        }
+        int rate = 10;
+        try {
+            rate = fps != null && fps.isJsonPrimitive() ? fps.getAsInt() : 10;
+        } catch (NumberFormatException e) {
+            // Keep the default.
+        }
+        final String nameText = name != null && name.isJsonPrimitive() && !name.getAsString().isBlank()
+                ? name.getAsString() : idText;
+        return new Cape(idText, nameText.length() > 48 ? nameText.substring(0, 48) : nameText, hashText,
+                Math.max(1, Math.min(60, rate)));
+    }
+
+    private static final java.util.Set<String> ITEM_TYPES = java.util.Set.of("geo", "obj", "elytra", "collar", "plush");
+
+    /** A JSON array of items, as the sync's {@code availableItems} (for the dev autotest). */
+    public static java.util.List<Item> parseItemList(String json) {
+        final java.util.List<Item> out = parseItems(new JsonParser().parse(json));
+        return out == null ? java.util.Collections.emptyList() : out;
+    }
+
+    private static java.util.List<Item> parseItems(JsonElement element) {
+        if (element == null || !element.isJsonArray()) {
+            return null;
+        }
+        final java.util.List<Item> out = new java.util.ArrayList<>();
+        for (JsonElement entry : element.getAsJsonArray()) {
+            final Item item = parseItem(entry);
+            if (item != null) {
+                out.add(item);
+            }
+        }
+        return out;
+    }
+
+    private static Item parseItem(JsonElement element) {
+        if (element == null || !element.isJsonObject()) {
+            return null;
+        }
+        final JsonObject o = element.getAsJsonObject();
+        final String id = string(o, "id");
+        final String type = string(o, "type");
+        final String texture = hash(o, "texture");
+        if (id == null || !id.matches("[a-z0-9_-]{1,32}") || !ITEM_TYPES.contains(type)) {
+            return null;
+        }
+        final Map<String, String> files = new java.util.TreeMap<>();
+        final JsonElement f = o.get("files");
+        if (f != null && f.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : f.getAsJsonObject().entrySet()) {
+                final String hash = hash(f.getAsJsonObject(), e.getKey());
+                if (hash != null && e.getKey().matches("[a-z0-9]{1,16}")) {
+                    files.put(e.getKey(), hash);
+                }
+            }
+        }
+        final String model = hash(o, "model");
+        final boolean complete = switch (type) {
+            case "geo", "obj" -> model != null && texture != null;
+            case "collar" -> files.containsKey("bell") && files.containsKey("clasp") && files.containsKey("strap");
+            default -> texture != null;
+        };
+        if (!complete) {
+            return null;
+        }
+        final JsonElement jingle = o.get("jingle");
+        String name = string(o, "name");
+        name = name == null || name.isBlank() ? id : name.length() > 48 ? name.substring(0, 48) : name;
+        final String slot = string(o, "slot");
+        final String attach = string(o, "attach");
+        final float[] offset = vector(o, "offset", 64);
+        final float[] rotation = vector(o, "rotation", 360);
+        float scale = 1;
+        try {
+            final JsonElement s = o.get("scale");
+            scale = s != null && s.isJsonPrimitive() ? Math.max(0.05F, Math.min(16, s.getAsFloat())) : 1;
+        } catch (NumberFormatException e) {
+            // Keep 1.
+        }
+        return new Item(id, type, name, slot == null || !slot.matches("[a-z_]{1,24}") ? "other" : slot,
+                attach == null ? "" : attach, model, texture, hash(o, "animation"),
+                offset[0], offset[1], offset[2], rotation[0], rotation[1], rotation[2], scale,
+                java.util.Collections.unmodifiableMap(files),
+                jingle == null || !jingle.isJsonPrimitive() || jingle.getAsBoolean());
+    }
+
+    private static String string(JsonObject o, String key) {
+        final JsonElement e = o.get(key);
+        return e != null && e.isJsonPrimitive() ? e.getAsString() : null;
+    }
+
+    private static String hash(JsonObject o, String key) {
+        final String text = string(o, key);
+        return text != null && text.matches("[0-9a-f]{64}") ? text : null;
+    }
+
+    private static float[] vector(JsonObject o, String key, float limit) {
+        final float[] out = new float[3];
+        final JsonElement e = o.get(key);
+        if (e != null && e.isJsonArray() && e.getAsJsonArray().size() == 3) {
+            for (int i = 0; i < 3; i++) {
+                try {
+                    final float v = e.getAsJsonArray().get(i).getAsFloat();
+                    out[i] = Float.isFinite(v) ? Math.max(-limit, Math.min(limit, v)) : 0;
+                } catch (RuntimeException ex) {
+                    out[i] = 0;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Downloads one file of an uploaded cosmetic, by its SHA-256. */
+    public static byte[] itemFile(String hash) throws IOException {
+        return get("/v1/items/" + hash);
+    }
+
+    /** Downloads an uploaded cape's PNG. */
+    public static byte[] capePng(String id) throws IOException {
+        return get("/v1/capes/" + id + ".png");
+    }
+
+    /** The server's own cosmetic files: name -> SHA-256. */
+    public static Map<String, String> assetManifest() throws IOException {
+        final JsonElement json = new JsonParser().parse(new String(get("/v1/assets"), java.nio.charset.StandardCharsets.UTF_8));
+        final JsonElement files = json.isJsonObject() ? json.getAsJsonObject().get("files") : null;
+        final Map<String, String> out = new HashMap<>();
+        if (files != null && files.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> e : files.getAsJsonObject().entrySet()) {
+                if (e.getValue().isJsonPrimitive()) {
+                    out.put(e.getKey(), e.getValue().getAsString());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Downloads one of the server's own cosmetic files. */
+    public static byte[] asset(String name) throws IOException {
+        return get("/v1/assets/" + name);
+    }
+
+    private static byte[] get(String path) throws IOException {
+        final HttpRequest request = HttpRequest.newBuilder(URI.create(URL + path))
+                .timeout(TIMEOUT)
+                .header("User-Agent", LunarSocket.USER_AGENT)
+                .GET()
+                .build();
+        final HttpResponse<byte[]> response;
+        try {
+            response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted", e);
+        }
+        if (response.statusCode() != 200) {
+            throw new IOException(path + " returned HTTP " + response.statusCode());
+        }
+        return response.body();
     }
 
     private static UUID parseUuid(String text) {

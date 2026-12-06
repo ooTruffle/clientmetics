@@ -10,3 +10,12 @@ logs/
 dumpagent.obj
 bell_jingle_preview.ogg
 tools/__pycache__/
+
+# Cape uploads on the Clientmetics server
+server/capes/
+server/capes.json
+server/items/
+server/items.json
+
+# Deploy settings for server/deploy.mjs (copy the example)
+server/deploy.config.json

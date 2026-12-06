@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Clientmetics Admin</title>
+<style>
+  :root {
+    --bg: #f6f6f8; --panel: #ffffff; --text: #1d1d22; --muted: #6b6b76; --line: #e3e3e8;
+    --accent: #7c5cd6; --ok: #2f8a4f; --warn: #b7791f; --bad: #c0392b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141418; --panel: #1d1d23; --text: #ececf1; --muted: #9a9aa6; --line: #2e2e36;
+      --accent: #b48cff; --ok: #5cc98a; --warn: #e0b04f; --bad: #ef6b5e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 20px; }
+  header .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 15px; margin: 0; }
+  .muted { color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .tile, section, .cape { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .tile { padding: 12px 14px; }
+  .tile .value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  section { padding: 14px; margin-bottom: 20px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .bar h2 { margin-right: auto; }
+  input[type=text], input[type=password], input[type=number], input[type=search] {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 6px 8px; font: inherit; min-width: 0;
+  }
+  input[type=number] { width: 70px; }
+  input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .4; cursor: default; }
+  label { display: inline-flex; gap: 6px; align-items: center; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field > span { color: var(--muted); font-size: 12.5px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 14px; align-items: end; }
+
+  /* A switch: a checkbox drawn as a toggle. */
+  .switch { cursor: pointer; user-select: none; }
+  .switch input { appearance: none; width: 34px; height: 20px; border-radius: 99px; background: var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { left: 16px; }
+
+  #drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; cursor: pointer; color: var(--muted); }
+  #drop.over { border-color: var(--accent); color: var(--text); }
+  #drop input { display: none; }
+  .upload { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 640px) { .upload, .cape { grid-template-columns: 1fr !important; } }
+
+  .capes { display: flex; flex-direction: column; gap: 12px; }
+  .cape { display: grid; grid-template-columns: 150px 1fr; gap: 16px; padding: 14px; }
+  .cape.off { opacity: .75; }
+  .preview { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  canvas.front { width: 100px; height: 160px; image-rendering: pixelated; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 10px 10px; border-radius: 4px; }
+  canvas.sheet { width: 128px; height: 64px; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 4px; }
+  .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .head .id { font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--muted); }
+  .head .grow { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); }
+  .chip.plain { padding-right: 10px; }
+  .chip button { border: 0; background: none; padding: 0 6px; color: var(--muted); }
+  .chip button:hover { color: var(--bad); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .dot.on { background: var(--ok); }
+  .add { display: flex; gap: 6px; max-width: 360px; }
+  .add input { flex: 1; }
+  .block { margin-top: 12px; }
+  .block > .label { color: var(--muted); font-size: 12.5px; }
+  .note { font-size: 12.5px; color: var(--muted); }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+  #toast.bad { background: var(--bad); color: #fff; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0 4px; }
+  .item-img { width: 128px; height: 128px; object-fit: contain; image-rendering: pixelated; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 10px 10px; border-radius: 6px; }
+  #itemDrop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; cursor: pointer; color: var(--muted); }
+  #itemDrop.over { border-color: var(--accent); color: var(--text); }
+  #itemDrop input { display: none; }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  .vec { display: flex; gap: 4px; }
+  .vec input { width: 62px; }
+  .files { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; font-size: 12.5px; }
+  .files .missing { color: var(--warn); }
+  .warn { color: var(--warn); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="app">
+    <header>
+      <h1>Clientmetics Admin</h1>
+      <span class="muted">The capes and other cosmetics players can pick in the wardrobe's Clientmetics tab.</span>
+      <div class="right">
+        <button id="refresh">Refresh</button>
+      </div>
+    </header>
+
+    <div class="tiles">
+      <div class="tile"><div class="muted">Capes</div><div class="value" id="statCapes">0</div></div>
+      <div class="tile"><div class="muted">Players wearing one</div><div class="value" id="statWearing">0</div></div>
+      <div class="tile"><div class="muted">Other cosmetics</div><div class="value" id="statItems">0</div></div>
+      <div class="tile"><div class="muted">Clientmetics players online</div><div class="value" id="statOnline">0</div></div>
+    </div>
+
+    <section>
+      <div class="bar"><h2>Upload a cape</h2></div>
+      <div class="upload">
+        <div class="preview">
+          <canvas class="front" id="newFront" width="10" height="16"></canvas>
+          <canvas class="sheet" id="newSheet" width="64" height="32"></canvas>
+        </div>
+        <div>
+          <label id="drop">
+            <input type="file" id="file" accept="image/png">
+            <span id="dropText">Drop a PNG here, or click to choose one</span>
+          </label>
+          <p class="note">The vanilla cape layout: 64x32 or a multiple (128x64, 256x128 ...). For an animated cape,
+            stack the frames top to bottom. At most 2048 wide, 64 frames and 2 MB.</p>
+          <div class="grid">
+            <div class="field"><span>Id (file name on the server)</span><input type="text" id="newId" maxlength="32" placeholder="kiwi"></div>
+            <div class="field"><span>Name in the wardrobe</span><input type="text" id="newName" maxlength="48" placeholder="Kiwi"></div>
+            <div class="field"><span>Frames per second</span><input type="number" id="newFps" min="1" max="60" value="10"></div>
+            <label class="switch"><input type="checkbox" id="newAnyone"> Anyone can use it</label>
+          </div>
+          <div class="bar" style="margin: 12px 0 0">
+            <span class="note" id="newInfo"></span>
+            <button class="primary" id="upload" disabled style="margin-left: auto">Upload</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="bar">
+        <h2>Capes</h2>
+        <input type="search" id="filter" placeholder="Filter by name, id or player">
+      </div>
+      <div class="capes" id="capes"></div>
+      <p class="muted" id="empty" hidden>No capes yet. Upload one above.</p>
+    </section>
+
+    <section>
+      <div class="bar"><h2>Upload a cosmetic</h2></div>
+      <div class="upload">
+        <div class="preview"><img class="item-img" id="itemNewImg" alt="" hidden></div>
+        <div>
+          <label id="itemDrop">
+            <input type="file" id="itemFiles" multiple accept=".png,.json,.obj,.ogg">
+            <span id="itemDropText">Drop the model's files here (model, texture and animation together), or click to choose them</span>
+          </label>
+          <p class="note"><b>Blockbench model:</b> in Blockbench, File &gt; Export &gt; Bedrock Geometry (.geo.json), plus the texture PNG
+            and, optionally, Export Animations (.animation.json). Bones named head, body, right_arm, left_arm, right_leg or left_leg
+            follow those parts of the player; a clip named ...idle plays standing and ...walk while moving (else the first clip loops).
+            <b>OBJ model:</b> an .obj and its texture, in Blockbench's units and axes (1 unit = 1 block, Y up, the player's feet
+            at the origin, so a model built around Blockbench's player lines up). Position, rotation and scale below move it
+            from there; it turns with the head or body about the neck. <b>Elytra:</b> a texture in the vanilla elytra layout (64x32 or a multiple); it's drawn
+            on the player's back in place of their cape. <b>Bell collar:</b> the bell, clasp and strap textures (PNGs named
+            ...bell, ...clasp and ...strap) and 1 to 4 .ogg jingles; the strap takes the player's colour and the bell swings and jingles
+            as they move. <b>ArkoShark Plush:</b> a texture for the plush model. Each file at most 4 MB, textures at most 4096 each way.</p>
+          <div class="files" id="itemNewFiles"></div>
+          <div class="grid" style="margin-top: 10px">
+            <div class="field"><span>Type</span><select id="itemType"></select></div>
+            <div class="field"><span>Id (folder name on the server)</span><input type="text" id="itemId" maxlength="32" placeholder="party_hat"></div>
+            <div class="field"><span>Name in the wardrobe</span><input type="text" id="itemName" maxlength="48" placeholder="Party Hat"></div>
+            <div class="field"><span>Slot (one per slot is worn)</span><select id="itemSlot"></select></div>
+            <div class="field"><span>Attached to</span><select id="itemAttach"></select></div>
+            <label class="switch"><input type="checkbox" id="itemAnyone"> Anyone can use it</label>
+          </div>
+          <div class="grid" id="itemPlace" style="margin-top: 10px">
+            <div class="field"><span>Position in pixels (x right, y up, z back)</span><div class="vec" id="itemOffset"></div></div>
+            <div class="field"><span>Rotation in degrees (x, y, z)</span><div class="vec" id="itemRotation"></div></div>
+            <div class="field"><span>Scale</span><input type="number" id="itemScale" min="0.05" max="16" step="0.05" value="1"></div>
+          </div>
+          <div class="bar" style="margin: 12px 0 0">
+            <span class="note" id="itemInfo"></span>
+            <button class="primary" id="itemUpload" disabled style="margin-left: auto">Upload</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="bar">
+        <h2>Cosmetics</h2>
+        <input type="search" id="itemFilter" placeholder="Filter by name, id or player">
+      </div>
+      <div class="capes" id="items"></div>
+      <p class="muted" id="itemsEmpty" hidden>No cosmetics yet. Upload one above.</p>
+    </section>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let state = { capes: [] };
+let newPng = null; // { base64, image, frames }
+const timers = [];
+
+function toast(text, bad = false) {
+  const el = $("toast");
+  el.textContent = text;
+  el.className = `show${bad ? " bad" : ""}`;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (el.className = ""), bad ? 5000 : 2000);
+}
+
+// The browser sends the password from its own prompt with every request.
+async function api(method, path, body) {
+  // location.origin, not a relative path: it never carries a user:password@ from the address bar.
+  const response = await fetch(new URL(path, location.origin), {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = await response.json().catch(() => ({}));
+  if (response.status === 401) throw new Error("Signed out. Reload the page to sign in again.");
+  if (!response.ok) throw new Error(json.error ?? `HTTP ${response.status}`);
+  return json;
+}
+
+$("refresh").addEventListener("click", () => load().then(() => toast("Refreshed")).catch((e) => toast(e.message, true)));
+$("filter").addEventListener("input", render);
+
+async function load() {
+  const [capes, itemList] = await Promise.all([api("GET", "/admin/capes"), api("GET", "/admin/items")]);
+  apply(capes);
+  applyItems(itemList);
+}
+
+function apply(data) {
+  state = data;
+  $("statCapes").textContent = data.capes.length;
+  $("statWearing").textContent = data.players;
+  $("statOnline").textContent = data.online;
+  render();
+}
+
+// ---- cape previews ----
+
+// Draws the front of the cape (the 10x16 face at 1,1 in the 64x32 layout) and the whole sheet,
+// stepping through the frames at fps.
+function preview(front, sheet, image, frames, fps) {
+  const frameH = image.naturalHeight / frames;
+  const scale = image.naturalWidth / 64;
+  front.width = 10 * scale; front.height = 16 * scale;
+  sheet.width = image.naturalWidth; sheet.height = frameH;
+  const fc = front.getContext("2d"), sc = sheet.getContext("2d");
+  fc.imageSmoothingEnabled = sc.imageSmoothingEnabled = false;
+  let frame = 0;
+  const draw = () => {
+    fc.clearRect(0, 0, front.width, front.height);
+    fc.drawImage(image, scale, frame * frameH + scale, 10 * scale, 16 * scale, 0, 0, front.width, front.height);
+    sc.clearRect(0, 0, sheet.width, sheet.height);
+    sc.drawImage(image, 0, frame * frameH, image.naturalWidth, frameH, 0, 0, sheet.width, sheet.height);
+    frame = (frame + 1) % frames;
+  };
+  draw();
+  if (frames > 1) timers.push(setInterval(draw, 1000 / Math.max(1, Math.min(60, fps))));
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("couldn't read that image"));
+    image.src = src;
+  });
+}
+
+// ---- upload ----
+
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  drop.classList.remove("over");
+  if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]);
+});
+$("file").addEventListener("change", () => $("file").files[0] && pick($("file").files[0]));
+$("newFps").addEventListener("input", redrawNew);
+
+function slug(name) {
+  return name.toLowerCase().replace(/\.png$/, "").replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32);
+}
+
+function capeShape(image) {
+  const w = image.naturalWidth, h = image.naturalHeight;
+  if (w < 64 || w > 2048 || w % 64) return { error: `${w}px wide: needs a multiple of 64, up to 2048` };
+  if (h % (w / 2)) return { error: `${h}px tall: needs a multiple of ${w / 2} (half the width)` };
+  const frames = h / (w / 2);
+  if (frames > 64) return { error: `${frames} frames: at most 64` };
+  return { frames };
+}
+
+async function pick(file) {
+  newPng = null;
+  $("upload").disabled = true;
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new Error("bigger than 2 MB");
+    const url = URL.createObjectURL(file);
+    const image = await loadImage(url);
+    const shape = capeShape(image);
+    if (shape.error) throw new Error(shape.error);
+    const base64 = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.readAsDataURL(file);
+    });
+    newPng = { base64, image, frames: shape.frames };
+    if (!$("newId").value) $("newId").value = slug(file.name);
+    if (!$("newName").value) $("newName").value = file.name.replace(/\.png$/i, "").replace(/[_-]+/g, " ");
+    $("dropText").textContent = file.name;
+    $("newInfo").textContent = `${image.naturalWidth}x${image.naturalHeight}, ${shape.frames} frame${shape.frames > 1 ? "s" : ""}`;
+    $("upload").disabled = false;
+    redrawNew();
+  } catch (err) {
+    $("dropText").textContent = "Drop a PNG here, or click to choose one";
+    $("newInfo").textContent = "";
+    toast(`That PNG won't work: ${err.message}`, true);
+  }
+}
+
+function redrawNew() {
+  if (!newPng) return;
+  clearInterval(redrawNew.timer);
+  const before = timers.length;
+  preview($("newFront"), $("newSheet"), newPng.image, newPng.frames, Number($("newFps").value) || 10);
+  redrawNew.timer = timers.splice(before)[0];
+}
+
+$("upload").addEventListener("click", async () => {
+  const id = slug($("newId").value);
+  if (!id) return toast("Give it an id", true);
+  if (state.capes.some((c) => c.id === id) && !confirm(`Replace the PNG of ${id}? Its settings stay.`)) return;
+  $("upload").disabled = true;
+  try {
+    const exists = state.capes.some((c) => c.id === id);
+    const body = { id, png: newPng.base64, fps: Number($("newFps").value) || 10 };
+    if (!exists) Object.assign(body, { name: $("newName").value.trim() || id, anyone: $("newAnyone").checked });
+    apply(await api("POST", "/admin/capes", body));
+    toast(`Uploaded ${id}`);
+    newPng = null;
+    clearInterval(redrawNew.timer);
+    for (const field of ["newId", "newName"]) $(field).value = "";
+    $("newAnyone").checked = false;
+    $("file").value = "";
+    $("dropText").textContent = "Drop a PNG here, or click to choose one";
+    $("newInfo").textContent = "";
+    for (const canvas of [$("newFront"), $("newSheet")]) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  } catch (err) {
+    toast(err.message, true);
+    $("upload").disabled = !newPng;
+  }
+});
+
+// ---- the cape list ----
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value !== undefined && value !== null && value !== false) node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat()) if (child != null) node.append(child);
+  return node;
+}
+
+async function save(cape, changes, message = "Saved") {
+  try {
+    apply(await api("POST", "/admin/capes", { id: cape.id, ...changes }));
+    toast(message);
+  } catch (err) {
+    toast(err.message, true);
+    render();
+  }
+}
+
+function who(player) {
+  return player.name ?? player.uuid;
+}
+
+function render() {
+  for (const timer of timers.splice(0)) clearInterval(timer);
+  if (redrawNew.timer) timers.push(redrawNew.timer);
+  const query = $("filter").value.trim().toLowerCase();
+  const list = $("capes");
+  list.replaceChildren();
+  const shown = state.capes.filter((c) => !query || [c.id, c.name, ...c.allowed.map(who), ...c.wearers.map(who)]
+    .some((text) => String(text).toLowerCase().includes(query)));
+  $("empty").hidden = state.capes.length > 0;
+  for (const cape of shown) list.append(capeCard(cape));
+}
+
+function capeCard(cape) {
+  const front = el("canvas", { class: "front" });
+  const sheet = el("canvas", { class: "sheet" });
+  loadImage(`/v1/capes/${cape.id}.png?v=${cape.hash.slice(0, 12)}`)
+    .then((image) => preview(front, sheet, image, cape.frames, cape.fps))
+    .catch(() => {});
+
+  const name = el("input", { type: "text", value: cape.name, maxlength: 48, "aria-label": "Name in the wardrobe" });
+  name.addEventListener("change", () => save(cape, { name: name.value }));
+  const fps = el("input", { type: "number", min: 1, max: 60, value: cape.fps, "aria-label": "Frames per second", disabled: cape.frames < 2 });
+  fps.addEventListener("change", () => save(cape, { fps: Number(fps.value) }));
+
+  const toggle = (label, key, help) => {
+    const box = el("input", { type: "checkbox", checked: cape[key], "aria-label": label });
+    box.addEventListener("change", () => save(cape, { [key]: box.checked }));
+    return el("label", { class: "switch", title: help }, box, label);
+  };
+
+  const replace = el("input", { type: "file", accept: "image/png", hidden: true });
+  replace.addEventListener("change", async () => {
+    const file = replace.files[0];
+    if (!file) return;
+    try {
+      const image = await loadImage(URL.createObjectURL(file));
+      const shape = capeShape(image);
+      if (shape.error) throw new Error(shape.error);
+      const base64 = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.readAsDataURL(file);
+      });
+      await save(cape, { png: base64 }, `Replaced the PNG of ${cape.id}`);
+    } catch (err) {
+      toast(`That PNG won't work: ${err.message}`, true);
+    }
+  });
+
+  const [allowedChips, addRow] = allowedEditor(cape.allowed, (allowed, message) => save(cape, { allowed }, message));
+
+  const wearers = cape.wearers.length
+    ? cape.wearers.map((p) => el("span", { class: "chip plain", title: p.uuid }, el("span", { class: `dot${p.online ? " on" : ""}` }), who(p)))
+    : [el("span", { class: "muted" }, "Nobody yet")];
+
+  return el("div", { class: `cape${cape.enabled ? "" : " off"}` },
+    el("div", { class: "preview" }, front, sheet,
+      el("span", { class: "note" }, `${cape.width}x${cape.height}, ${cape.frames} frame${cape.frames > 1 ? "s" : ""}`)),
+    el("div", {},
+      el("div", { class: "head" },
+        el("h2", {}, cape.name), el("span", { class: "id" }, cape.id),
+        el("span", { class: "grow" },
+          replace,
+          el("button", { onclick: () => replace.click() }, "Replace PNG"),
+          el("button", {
+            class: "danger",
+            onclick: () => confirm(`Delete ${cape.name}? It comes off everyone wearing it.`) &&
+              api("POST", "/admin/capes/delete", { id: cape.id }).then((d) => { apply(d); toast(`Deleted ${cape.id}`); })
+                .catch((e) => toast(e.message, true)),
+          }, "Delete"))),
+      el("div", { class: "grid" },
+        el("div", { class: "field" }, el("span", {}, "Name in the wardrobe"), name),
+        el("div", { class: "field" }, el("span", {}, "Frames per second"), fps),
+        toggle("Enabled", "enabled", "Off hides it from everyone without deleting it"),
+        toggle("Anyone can use it", "anyone", "Every Clientmetics player can pick it")),
+      el("div", { class: "block" },
+        el("div", { class: "label" }, cape.anyone
+          ? "Allowed players (not needed while anyone can use it, but kept for when that's off)"
+          : "Allowed players"),
+        allowedChips, addRow),
+      el("div", { class: "block" },
+        el("div", { class: "label" }, "Wearing it"),
+        el("div", { class: "chips" }, wearers))));
+}
+
+// The allowed-player chips (each with a remove button) and the "add a player" row, for a list
+// that's saved through save(nextList, message).
+function allowedEditor(allowed, save) {
+  const chips = allowed.map((player) => el("span", { class: "chip", title: player.uuid },
+    who(player),
+    el("button", {
+      title: `Remove ${who(player)}`, "aria-label": `Remove ${who(player)}`,
+      onclick: () => save(allowed.filter((p) => p.uuid !== player.uuid), `Removed ${who(player)}`),
+    }, "×")));
+  const input = el("input", { type: "text", placeholder: "Minecraft name or UUID", "aria-label": "Minecraft name or UUID to allow" });
+  const button = el("button", {}, "Allow");
+  const add = async () => {
+    const query = input.value.trim();
+    if (!query) return;
+    button.disabled = true;
+    try {
+      const player = await api("POST", "/admin/resolve", { player: query });
+      if (allowed.some((p) => p.uuid === player.uuid)) {
+        toast(`${who(player)} is already allowed`);
+      } else {
+        await save([...allowed, player], `Allowed ${who(player)}`);
+      }
+      input.value = "";
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  button.addEventListener("click", add);
+  input.addEventListener("keydown", (e) => e.key === "Enter" && add());
+  return [
+    el("div", { class: "chips" }, chips.length ? chips : el("span", { class: "muted" }, "Nobody")),
+    el("div", { class: "add" }, input, button),
+  ];
+}
+
+// ---- other cosmetics (items) ----
+
+let itemState = { items: [], types: {}, slots: [] };
+let itemNew = {}; // kind -> { file, base64 }
+const SLOT_LABELS = { hat: "Hat", face: "Face", neck: "Neck", back: "Back", wings: "Wings", body: "Body", legs: "Legs", feet: "Feet",
+  left_shoulder: "Left shoulder / pet", right_shoulder: "Right shoulder / pet" };
+const ATTACH_LABELS = { bones: "Its bones (head, body, arms, legs)", head: "Head", body: "Body", feet: "Feet (turns with the body only)" };
+const KIND_LABELS = { model: "Model", texture: "Texture", animation: "Animation (optional)", bell: "Bell", clasp: "Clasp", strap: "Strap",
+  sound1: "Jingle 1", sound2: "Jingle 2 (optional)", sound3: "Jingle 3 (optional)", sound4: "Jingle 4 (optional)" };
+const SOUNDS = ["sound1", "sound2", "sound3", "sound4"];
+
+function applyItems(data) {
+  itemState = data;
+  $("statItems").textContent = data.items.length;
+  if (!$("itemType").options.length) {
+    $("itemType").replaceChildren(...Object.entries(data.types).map(([type, t]) => el("option", { value: type }, t.label)));
+    $("itemSlot").replaceChildren(...data.slots.map((slot) => el("option", { value: slot }, SLOT_LABELS[slot] ?? slot)));
+    for (const [box, step] of [["itemOffset", 0.5], ["itemRotation", 5]]) {
+      $(box).replaceChildren(...[0, 1, 2].map((i) => el("input", { type: "number", step, value: 0, "aria-label": `${box} ${"xyz"[i]}` })));
+    }
+    typeChanged();
+  }
+  renderItems();
+}
+
+function toBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(new Error(`couldn't read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+// Which of an item's files this is (and the type it implies), for an item of this type whose files
+// so far are taken: a collar's PNGs go by their names (bell, clasp, strap), its sounds fill
+// jingle 1 to 4 in turn.
+async function classify(file, type, taken = {}) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".ogg")) {
+    const kind = SOUNDS.find((k) => !taken[k]);
+    if (!kind) throw new Error(`${file.name}: a collar has at most 4 jingles`);
+    return { kind, type: "collar" };
+  }
+  if (name.endsWith(".png")) {
+    const part = ["bell", "clasp", "strap"].find((p) => name.includes(p));
+    if (type === "collar" || (part && type !== "plush")) {
+      if (!part) throw new Error(`${file.name}: name a collar's PNGs ...bell, ...clasp and ...strap`);
+      return { kind: part, type: "collar" };
+    }
+    return { kind: "texture" };
+  }
+  if (name.endsWith(".obj")) return { kind: "model", type: "obj" };
+  if (name.endsWith(".json")) {
+    try {
+      const json = JSON.parse(await file.text());
+      if (json.animations) return { kind: "animation", type: "geo" };
+      if (json["minecraft:geometry"] || Object.keys(json).some((k) => k.startsWith("geometry."))) return { kind: "model", type: "geo" };
+    } catch {
+      throw new Error(`${file.name} isn't valid JSON`);
+    }
+    throw new Error(`${file.name} is neither a .geo.json nor an .animation.json`);
+  }
+  throw new Error(`${file.name}: expected a .png, .geo.json, .animation.json, .obj or .ogg`);
+}
+
+function fillSelect(select, values, labels, keep) {
+  select.replaceChildren(...values.map((v) => el("option", { value: v }, labels[v] ?? v)));
+  if (values.includes(keep)) select.value = keep;
+}
+
+function typeChanged() {
+  const type = $("itemType").value;
+  const t = itemState.types[type];
+  if (!t) return;
+  fillSelect($("itemAttach"), t.attach, ATTACH_LABELS, $("itemAttach").value);
+  const slot = { elytra: "wings", collar: "neck", plush: "left_shoulder" }[type];
+  if (slot) $("itemSlot").value = slot;
+  $("itemPlace").hidden = type !== "obj";
+  // Files that don't belong to this type are dropped.
+  for (const kind of Object.keys(itemNew)) if (!t.files.includes(kind)) delete itemNew[kind];
+  showNewFiles();
+}
+$("itemType").addEventListener("change", typeChanged);
+
+function showNewFiles() {
+  const t = itemState.types[$("itemType").value];
+  if (!t) return;
+  $("itemNewFiles").replaceChildren(...t.files.map((kind) => {
+    const f = itemNew[kind];
+    const needed = t.required.includes(kind);
+    return el("div", { class: f || !needed ? "" : "missing" },
+      `${KIND_LABELS[kind]}: `, f ? f.file.name : needed ? "missing" : "none");
+  }));
+  const texture = itemNew.texture ?? itemNew.bell;
+  $("itemNewImg").hidden = !texture;
+  if (texture) $("itemNewImg").src = URL.createObjectURL(texture.file);
+  $("itemUpload").disabled = !t.required.every((kind) => itemNew[kind]);
+}
+
+async function addItemFiles(files) {
+  try {
+    for (const file of files) {
+      if (file.size > 4 * 1024 * 1024) throw new Error(`${file.name} is bigger than 4 MB`);
+      const { kind, type } = await classify(file, $("itemType").value, itemNew);
+      if (type && (kind === "model" || !itemNew.model)) $("itemType").value = type;
+      itemNew[kind] = { file, base64: await toBase64(file) };
+      if (kind === "model" || !$("itemId").value) {
+        const base = file.name.replace(/\.(geo|animation)?\.?json$|\.obj$|\.png$|\.ogg$/i, "").replace(/[_-]?(bell|clasp|strap|\d)$/i, "") || "collar";
+        if (!$("itemId").value) $("itemId").value = slug(base);
+        if (!$("itemName").value) $("itemName").value = base.replace(/[_-]+/g, " ");
+      }
+    }
+    if (itemNew.texture && $("itemType").value === "elytra") {
+      const image = await loadImage(URL.createObjectURL(itemNew.texture.file));
+      const w = image.naturalWidth, h = image.naturalHeight;
+      $("itemInfo").textContent = w % 64 || h * 2 !== w ? `${w}x${h}: an elytra texture must be 64x32 or a multiple` : `${w}x${h}`;
+    } else {
+      $("itemInfo").textContent = "";
+    }
+    $("itemDropText").textContent = Object.values(itemNew).map((f) => f.file.name).join(", ") || "Drop the model's files here";
+    typeChanged();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+const itemDrop = $("itemDrop");
+itemDrop.addEventListener("dragover", (e) => { e.preventDefault(); itemDrop.classList.add("over"); });
+itemDrop.addEventListener("dragleave", () => itemDrop.classList.remove("over"));
+itemDrop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  itemDrop.classList.remove("over");
+  addItemFiles([...e.dataTransfer.files]);
+});
+$("itemFiles").addEventListener("change", () => addItemFiles([...$("itemFiles").files]));
+
+const vector = (box) => [...$(box).querySelectorAll("input")].map((i) => Number(i.value) || 0);
+
+$("itemUpload").addEventListener("click", async () => {
+  const id = slug($("itemId").value);
+  if (!id) return toast("Give it an id", true);
+  const existing = itemState.items.find((item) => item.id === id);
+  if (existing && !confirm(`Replace the files of ${id}? Its settings stay.`)) return;
+  $("itemUpload").disabled = true;
+  try {
+    const files = Object.fromEntries(Object.entries(itemNew).map(([kind, f]) => [kind, f.base64]));
+    const body = { id, files };
+    if (!existing) {
+      Object.assign(body, {
+        type: $("itemType").value, name: $("itemName").value.trim() || id, slot: $("itemSlot").value,
+        attach: $("itemAttach").value, anyone: $("itemAnyone").checked,
+        offset: vector("itemOffset"), rotation: vector("itemRotation"), scale: Number($("itemScale").value) || 1,
+      });
+    }
+    applyItems(await api("POST", "/admin/items", body));
+    toast(`Uploaded ${id}`);
+    itemNew = {};
+    for (const field of ["itemId", "itemName"]) $(field).value = "";
+    $("itemAnyone").checked = false;
+    $("itemFiles").value = "";
+    $("itemInfo").textContent = "";
+    $("itemDropText").textContent = "Drop the model's files here (model, texture and animation together), or click to choose them";
+    showNewFiles();
+  } catch (err) {
+    toast(err.message, true);
+    $("itemUpload").disabled = false;
+  }
+});
+
+$("itemFilter").addEventListener("input", renderItems);
+
+async function saveItem(item, changes, message = "Saved") {
+  try {
+    applyItems(await api("POST", "/admin/items", { id: item.id, ...changes }));
+    toast(message);
+  } catch (err) {
+    toast(err.message, true);
+    renderItems();
+  }
+}
+
+function renderItems() {
+  const query = $("itemFilter").value.trim().toLowerCase();
+  const shown = itemState.items.filter((c) => !query || [c.id, c.name, c.typeLabel, ...c.allowed.map(who), ...c.wearers.map(who)]
+    .some((text) => String(text).toLowerCase().includes(query)));
+  $("itemsEmpty").hidden = itemState.items.length > 0;
+  $("items").replaceChildren(...shown.map(itemCard));
+}
+
+function itemCard(item) {
+  const t = itemState.types[item.type];
+  const texture = item.files.texture ?? item.files.bell;
+  const select = (values, labels, key) => {
+    const s = el("select", { "aria-label": key });
+    fillSelect(s, values, labels, item[key]);
+    s.addEventListener("change", () => saveItem(item, { [key]: s.value }));
+    return s;
+  };
+  const name = el("input", { type: "text", value: item.name, maxlength: 48, "aria-label": "Name in the wardrobe" });
+  name.addEventListener("change", () => saveItem(item, { name: name.value }));
+  const toggle = (label, key, help) => {
+    const box = el("input", { type: "checkbox", checked: item[key], "aria-label": label });
+    box.addEventListener("change", () => saveItem(item, { [key]: box.checked }));
+    return el("label", { class: "switch", title: help }, box, label);
+  };
+  const vec = (key, step) => {
+    const inputs = [0, 1, 2].map((i) => el("input", { type: "number", step, value: item[key][i], "aria-label": `${key} ${"xyz"[i]}` }));
+    for (const input of inputs) input.addEventListener("change", () => saveItem(item, { [key]: inputs.map((x) => Number(x.value) || 0) }));
+    return el("div", { class: "vec" }, inputs);
+  };
+  const scale = el("input", { type: "number", min: 0.05, max: 16, step: 0.05, value: item.scale, "aria-label": "Scale" });
+  scale.addEventListener("change", () => saveItem(item, { scale: Number(scale.value) || 1 }));
+
+  const replace = el("input", { type: "file", multiple: true, accept: ".png,.json,.obj,.ogg", hidden: true });
+  replace.addEventListener("change", async () => {
+    try {
+      const files = {};
+      for (const file of replace.files) {
+        if (file.size > 4 * 1024 * 1024) throw new Error(`${file.name} is bigger than 4 MB`);
+        const { kind, type } = await classify(file, item.type, files);
+        if (!t.files.includes(kind) || (kind === "model" && type !== item.type)) throw new Error(`${file.name} isn't part of a ${t.label}`);
+        files[kind] = await toBase64(file);
+      }
+      if (Object.keys(files).length) await saveItem(item, { files }, `Replaced ${Object.keys(files).join(" and ")} of ${item.id}`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  const [allowedChips, addRow] = allowedEditor(item.allowed, (allowed, message) => saveItem(item, { allowed }, message));
+  const wearers = item.wearers.length
+    ? item.wearers.map((p) => el("span", { class: "chip plain", title: p.uuid }, el("span", { class: `dot${p.online ? " on" : ""}` }), who(p)))
+    : [el("span", { class: "muted" }, "Nobody yet")];
+  const fileList = el("div", { class: "files" }, t.files.map((kind) => {
+    const f = item.files[kind];
+    const needed = t.required.includes(kind);
+    return el("div", { class: f || !needed ? "" : "missing" }, `${KIND_LABELS[kind]}: `,
+      f ? `${(f.bytes / 1024).toFixed(1)} KB${f.width ? `, ${f.width}x${f.height}` : ""}` : needed ? "missing" : "none");
+  }));
+
+  return el("div", { class: `cape${item.enabled && !item.missing.length ? "" : " off"}` },
+    el("div", { class: "preview" },
+      texture ? el("img", { class: "item-img", src: `/v1/items/${texture.hash}`, alt: "" }) : null,
+      el("span", { class: "note" }, t.label), fileList),
+    el("div", {},
+      el("div", { class: "head" },
+        el("h2", {}, item.name), el("span", { class: "id" }, item.id),
+        el("span", { class: "grow" },
+          replace,
+          el("button", { onclick: () => replace.click(), title: "Choose one or more of its files to replace" }, "Replace files"),
+          item.files.animation ? el("button", {
+            onclick: () => confirm(`Take the animation off ${item.name}?`) && saveItem(item, { files: { animation: null } }, "Animation removed"),
+          }, "Remove animation") : null,
+          el("button", {
+            class: "danger",
+            onclick: () => confirm(`Delete ${item.name}? It comes off everyone wearing it.`) &&
+              api("POST", "/admin/items/delete", { id: item.id }).then((d) => { applyItems(d); toast(`Deleted ${item.id}`); })
+                .catch((e) => toast(e.message, true)),
+          }, "Delete"))),
+      item.missing.length ? el("p", { class: "warn" }, `Not handed out: its ${item.missing.join(" and ")} is missing.`) : null,
+      el("div", { class: "grid" },
+        el("div", { class: "field" }, el("span", {}, "Name in the wardrobe"), name),
+        el("div", { class: "field" }, el("span", {}, "Slot"), select(itemState.slots, SLOT_LABELS, "slot")),
+        t.attach.length > 1 ? el("div", { class: "field" }, el("span", {}, "Attached to"), select(t.attach, ATTACH_LABELS, "attach")) : null,
+        toggle("Enabled", "enabled", "Off hides it from everyone without deleting it"),
+        toggle("Anyone can use it", "anyone", "Every Clientmetics player can pick it")),
+      item.type === "obj" ? el("div", { class: "grid", style: "margin-top: 10px" },
+        el("div", { class: "field" }, el("span", {}, "Position in pixels (x right, y up, z back)"), vec("offset", 0.5)),
+        el("div", { class: "field" }, el("span", {}, "Rotation in degrees (x, y, z)"), vec("rotation", 5)),
+        el("div", { class: "field" }, el("span", {}, "Scale"), scale)) : null,
+      el("div", { class: "block" },
+        el("div", { class: "label" }, item.anyone
+          ? "Allowed players (not needed while anyone can use it, but kept for when that's off)"
+          : "Allowed players"),
+        allowedChips, addRow),
+      el("div", { class: "block" },
+        el("div", { class: "label" }, "Wearing it"),
+        el("div", { class: "chips" }, wearers))));
+}
+
+load().catch((e) => toast(e.message, true));
+</script>
+</body>
+</html>

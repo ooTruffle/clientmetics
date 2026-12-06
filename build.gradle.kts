@@ -59,6 +59,10 @@ loom {
     runConfigs.remove(runConfigs["server"])
 }
 
+// Compile-only stubs of the few PolyPlus classes the optional PolyPlus mixins name, so the build
+// doesn't need PolyPlus's jar. Never bundled: the real classes come from PolyPlus at runtime.
+val polyplusStubs: SourceSet = sourceSets.create("polyplusStubs")
+
 dependencies {
     minecraft("com.mojang:minecraft:$minecraftVersion")
     mappings(ploceus.mcpMappings("stable", minecraftVersion, mcpMappings))
@@ -87,6 +91,8 @@ dependencies {
         }
     }
     compileOnly("org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion")
+    compileOnly(polyplusStubs.output)
+    "polyplusStubsCompileOnly"("org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion")
 
     // The Feminine Gender Mod's breast hook names its BreastSide type, so compile against it (never
     // bundled; the hook only applies when the mod is installed).

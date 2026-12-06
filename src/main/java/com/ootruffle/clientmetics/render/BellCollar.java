@@ -1,13 +1,24 @@
 package com.ootruffle.clientmetics.render;
 
 import com.ootruffle.clientmetics.Config;
-import com.ootruffle.clientmetics.asset.AssetFiles;
+import com.ootruffle.clientmetics.asset.Assets;
+import com.ootruffle.clientmetics.asset.BundledResourcePack;
+import com.ootruffle.clientmetics.asset.ServerItems;
 import com.ootruffle.clientmetics.asset.Textures;
 import com.ootruffle.clientmetics.cosmetic.Recolours;
+import com.ootruffle.clientmetics.mixins.SoundHandlerAccessor;
+import com.ootruffle.clientmetics.net.RecolourApi;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.audio.ISoundEventAccessor;
 import net.minecraft.client.audio.PositionedSoundRecord;
+import net.minecraft.client.audio.SoundCategory;
+import net.minecraft.client.audio.SoundEventAccessorComposite;
+import net.minecraft.client.audio.SoundHandler;
+import net.minecraft.client.audio.SoundPoolEntry;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.model.ModelPlayer;
 import net.minecraft.client.renderer.GlStateManager;
@@ -20,21 +31,20 @@ import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 
 /**
- * The bell collar: Clientmetics' own cosmetic (its model and textures were made for this mod and
- * ship inside it), modelled on the collar painted on its owner's skin: a purple band round the top
- * of the body, a silver clasp at the back and a 2x2 bell at the front that swings as the player
- * moves and jingles (its own bundled sound) when it swings back hard.
+ * A bell collar: an item of type {@code collar} uploaded to the Clientmetics server (Clientmetics'
+ * own one is {@code bell_collar}), modelled on the collar painted on its owner's skin: a band round
+ * the top of the body, a clasp at the back and a 2x2 bell at the front that swings as the player
+ * moves and jingles (one of the item's sounds) when it swings back hard. Its textures and sounds
+ * are the item's files.
  * <p>
- * Who wears it, and whether theirs jingles, comes from the colour server (see
- * {@link Recolours#wears}); the strap takes the colour picked for {@link Recolours#BELL_COLLAR_KEY}.
- * Every Clientmetics client works out the swing on its own and plays the chime itself, so it sounds
- * the same for everyone without sending anything about it.
+ * Who wears one, and whether theirs jingles, comes from the server (see
+ * {@link Recolours#serverItems}); the strap takes the colour picked for the item's
+ * {@link RecolourApi.Item#colourKey()}. Every Clientmetics client works out the swing on its own and
+ * plays the chime itself, so it sounds the same for everyone without sending anything about it.
  */
 public final class BellCollar {
 
-    private static final String STRAP = AssetFiles.BUNDLED + "cosmetics/bell_collar_strap.png";
-    private static final String BELL = AssetFiles.BUNDLED + "cosmetics/bell_collar_bell.png";
-    private static final String CLASP = AssetFiles.BUNDLED + "cosmetics/bell_collar_clasp.png";
+    private static final String[] SOUNDS = {"sound1", "sound2", "sound3", "sound4"};
 
     /** How hard the bell is pulled back to hanging straight, and how fast its swing dies down (per tick). */
     private static final float STIFFNESS = 0.16f;
@@ -63,13 +73,26 @@ public final class BellCollar {
     }
 
     private static final Map<EntityPlayer, Swing> SWINGS = new WeakHashMap<>();
-    /** How many times a bell has rung (dev autotest). */
+    /** How many times a bell has rung, and how many jingles were played (dev autotest). */
     public static int rings;
-
-    /** The jingle, made for this mod and shipped inside it (see BundledResourcePack). */
-    private static final ResourceLocation JINGLE = new ResourceLocation("clientmetics", "bell_collar");
+    public static int played;
 
     private BellCollar() {}
+
+    /** The collar this player wears, or null. Any thread. */
+    static RecolourApi.Item collarOf(EntityPlayer player) {
+        for (RecolourApi.Item item : PreviewRenderer.serverItemsFor(player.getUniqueID())) {
+            if ("collar".equals(item.type())) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /** Whether this player's collar jingles: your own setting for yours, else what the server says. */
+    private static boolean jingles(EntityPlayer player, RecolourApi.Item collar) {
+        return player == Minecraft.getMinecraft().thePlayer ? Config.get().bellJingle : collar.jingle();
+    }
 
     /** Moves every bell in the world on by a tick, and rings the ones that swing hard enough. Client thread. */
     public static void onClientTick() {
@@ -81,11 +104,13 @@ public final class BellCollar {
             return;
         }
         for (EntityPlayer player : mc.theWorld.playerEntities) {
-            final Boolean jingle = Recolours.wears(player.getUniqueID(), Recolours.BELL_COLLAR);
-            if (jingle == null) {
+            final RecolourApi.Item collar = collarOf(player);
+            if (collar == null) {
                 SWINGS.remove(player);
                 continue;
             }
+            final boolean jingle = jingles(player, collar);
+            final List<String> sounds = jingle ? readySounds(collar) : List.of();
             Swing swing = SWINGS.get(player);
             if (swing == null) {
                 swing = new Swing();
@@ -95,25 +120,73 @@ public final class BellCollar {
             if (step(player, swing) && jingle && !player.isInvisible() && !player.isSneaking()) {
                 final float strength = Math.min(1f, (Math.abs(swing.forward) + Math.abs(swing.side)) / 45f);
                 rings++;
-                playJingle(mc, player.posX, player.posY + 1.2, player.posZ,
-                        0.07f + 0.18f * strength, 0.92f + player.getRNG().nextFloat() * 0.16f);
+                if (!sounds.isEmpty()) {
+                    playJingle(mc, sounds.get(player.getRNG().nextInt(sounds.size())), player.posX, player.posY + 1.2, player.posZ,
+                            0.07f + 0.18f * strength, 0.92f + player.getRNG().nextFloat() * 0.16f);
+                }
             }
         }
     }
 
     /**
-     * Plays the bundled jingle ({@code clientmetics:bell_collar}, from the mod's sounds.json) at a spot
-     * in the world, through the game's own sound handler so it works with whatever sound engine is in
-     * use (vanilla's, or a replacement like SoundFix). Scaled by the game's Players volume and by
+     * The hashes of this collar's sounds that are downloaded, starting the download of the rest
+     * (each is then kept in {@link ServerItems}' cache, where {@link BundledResourcePack} finds it).
+     */
+    private static List<String> readySounds(RecolourApi.Item collar) {
+        final List<String> out = new ArrayList<>(SOUNDS.length);
+        for (String kind : SOUNDS) {
+            final String hash = collar.file(kind);
+            if (hash != null && Assets.get("item-sound", ServerItems.file(hash, "ogg"), path -> {
+                ServerItems.read(path);
+                return Boolean.TRUE;
+            }, ServerItems.RETRY_MS) != null) {
+                out.add(hash);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The game's sound event for one uploaded sound ({@code clientmetics:cmitem.<sha256>}, in the
+     * Players category), added to its sound events the first time it's played. They're cleared
+     * when resource packs reload, so this checks every time.
+     */
+    private static ResourceLocation soundEvent(SoundHandler handler, String hash) {
+        final ResourceLocation event = new ResourceLocation("clientmetics", "cmitem." + hash);
+        if (handler.getSound(event) == null) {
+            final SoundEventAccessorComposite composite = new SoundEventAccessorComposite(event, 1, 1, SoundCategory.PLAYERS);
+            final SoundPoolEntry entry = new SoundPoolEntry(BundledResourcePack.itemSound(hash), 1, 1, false);
+            composite.addSoundToEventPool(new ISoundEventAccessor<SoundPoolEntry>() {
+                @Override
+                public int getWeight() {
+                    return 1;
+                }
+
+                @Override
+                public SoundPoolEntry cloneEntry() {
+                    return new SoundPoolEntry(entry);
+                }
+            });
+            ((SoundHandlerAccessor) handler).clientmetics$registry().registerSound(composite);
+        }
+        return event;
+    }
+
+    /**
+     * Plays one of a collar's jingles (downloaded already) at a spot in the world, through the
+     * game's own sound handler so it works with whatever sound engine is in use (vanilla's, or a
+     * replacement like SoundFix). Scaled by the game's Players volume and by
      * {@link Config#bellVolume} (this client only; 0 plays nothing).
      */
-    private static void playJingle(Minecraft mc, double x, double y, double z, float volume, float pitch) {
+    private static void playJingle(Minecraft mc, String hash, double x, double y, double z, float volume, float pitch) {
         final int local = Math.max(0, Math.min(100, Config.get().bellVolume));
         if (local == 0) {
             return;
         }
         volume *= local / 100f;
-        mc.getSoundHandler().playSound(new PositionedSoundRecord(JINGLE, volume, pitch, (float) x, (float) y, (float) z));
+        final SoundHandler handler = mc.getSoundHandler();
+        handler.playSound(new PositionedSoundRecord(soundEvent(handler, hash), volume, pitch, (float) x, (float) y, (float) z));
+        played++;
     }
 
     /** One tick of the pendulum. True when the bell should ring. */
@@ -173,18 +246,12 @@ public final class BellCollar {
         return false;
     }
 
-    /** Draws the collar on this player if they wear it. In the player render layer, after the model. */
-    public static void render(AbstractClientPlayer player, ModelPlayer model, float partialTicks) {
-        if (Recolours.wears(player.getUniqueID(), Recolours.BELL_COLLAR) == null) {
-            return;
-        }
-        if (player == Minecraft.getMinecraft().thePlayer && !Config.get().showOwn && !PreviewRenderer.isRendering()) {
-            return;
-        }
-        final ResourceLocation strap = Textures.get(STRAP, Textures.Kind.MODEL,
-                Recolours.colour(player.getUniqueID(), Recolours.BELL_COLLAR_KEY));
-        final ResourceLocation bell = Textures.get(BELL, Textures.Kind.MODEL);
-        final ResourceLocation clasp = Textures.get(CLASP, Textures.Kind.MODEL);
+    /** Draws this collar on the player. In the player render layer, after the model. */
+    public static void render(AbstractClientPlayer player, ModelPlayer model, RecolourApi.Item collar, float partialTicks) {
+        final ResourceLocation strap = Textures.get(ServerItems.png(collar, "strap"), Textures.Kind.MODEL,
+                Recolours.colour(player.getUniqueID(), collar.colourKey()));
+        final ResourceLocation bell = Textures.get(ServerItems.png(collar, "bell"), Textures.Kind.MODEL);
+        final ResourceLocation clasp = Textures.get(ServerItems.png(collar, "clasp"), Textures.Kind.MODEL);
         if (strap == null || bell == null || clasp == null) {
             return;
         }

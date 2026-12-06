@@ -1,6 +1,6 @@
 package com.ootruffle.clientmetics.render;
 
-import com.ootruffle.clientmetics.asset.AssetFiles;
+import com.ootruffle.clientmetics.asset.ServerItems;
 import com.ootruffle.clientmetics.asset.Textures;
 import com.ootruffle.clientmetics.compat.OverflowAnimationsCompat;
 import net.minecraft.client.Minecraft;
@@ -11,9 +11,12 @@ import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.ResourceLocation;
 
-/** Seated ArkoShark Plush shoulder companion. Coordinates are in miniature model pixels. */
+/**
+ * Seated ArkoShark Plush shoulder companion: an item of type {@code plush} uploaded to the
+ * Clientmetics server, which gives its texture (128x128). On the left shoulder, or the right if
+ * that is its slot. Coordinates are in miniature model pixels.
+ */
 final class ArkoShark {
-    private static final String TEXTURE = AssetFiles.BUNDLED + "cosmetics/arkoshark.png";
     private static final ModelRenderer MODEL = createModel();
 
     private static ModelRenderer createModel() {
@@ -45,8 +48,9 @@ final class ArkoShark {
         return shape;
     }
 
-    static void render(AbstractClientPlayer player, ModelPlayer wearer, float scale) {
-        ResourceLocation texture = Textures.get(TEXTURE, Textures.Kind.MODEL);
+    static void render(AbstractClientPlayer player, ModelPlayer wearer, com.ootruffle.clientmetics.net.RecolourApi.Item item, float scale) {
+        if (item.texture() == null || ServerItemRenderer.hiddenByArmor(player, item)) return;
+        ResourceLocation texture = Textures.get(ServerItems.texture(item), Textures.Kind.MODEL);
         if (texture == null) return;
         GlStateManager.pushMatrix();
         try {
@@ -54,7 +58,7 @@ final class ArkoShark {
                 GlStateManager.translate(0, 0.2F, 0);
             }
             wearer.bipedBody.postRender(scale);
-            GlStateManager.translate(6.4F * scale, 0, 0);
+            GlStateManager.translate(("right_shoulder".equals(item.slot()) ? -6.4F : 6.4F) * scale, 0, 0);
             GlStateManager.color(1, 1, 1, 1);
             Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
             MODEL.render(scale * 0.44F);

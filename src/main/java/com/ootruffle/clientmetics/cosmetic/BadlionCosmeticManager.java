@@ -1,12 +1,12 @@
 package com.ootruffle.clientmetics.cosmetic;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
 import com.ootruffle.clientmetics.asset.BadlionFiles;
+import com.ootruffle.clientmetics.asset.Textures;
 import com.ootruffle.clientmetics.net.BadlionApi;
 import com.ootruffle.clientmetics.platform.Game;
+import com.ootruffle.clientmetics.render.BadlionCapeRenderer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -102,11 +102,23 @@ public final class BadlionCosmeticManager {
         return OUTFITS.size();
     }
 
-    /** Dev only: seed the outfit cache, so the cape autotest needs no Badlion lookup. */
-    public static void remember(UUID uuid, List<BadlionCosmetic> outfit) {
-        OUTFITS.put(uuid, Collections.unmodifiableList(new ArrayList<>(outfit)));
+    /** Shows an outfit without waiting for the next lookup (the wardrobe's own outfit, dev checks). */
+    public static void showOutfit(UUID uuid, List<BadlionCosmetic> outfit) {
+        final List<BadlionCosmetic> copy = Collections.unmodifiableList(new ArrayList<>(outfit));
+        OUTFITS.put(uuid, copy);
+        preload(copy);
+    }
+
+    private static void preload(List<BadlionCosmetic> outfit) {
         for (BadlionCosmetic cosmetic : outfit) {
-            com.ootruffle.clientmetics.render.BadlionCapeRenderer.preload(cosmetic);
+            if (!cosmetic.isCape()) {
+                continue;
+            }
+            final String path = BadlionFiles.capePath(cosmetic.id);
+            if (path != null) {
+                Textures.preload(path, Textures.Kind.CLOAK);
+            }
+            BadlionCapeRenderer.preload(cosmetic);
         }
     }
 
@@ -166,34 +178,14 @@ public final class BadlionCosmeticManager {
         final int gen = generation;
         final List<UUID> ordered = new ArrayList<>(visible);
         try {
-            final JsonObject response = BadlionApi.bulk(Game.get().sessionId(), Game.get().sessionName(), ordered);
+            final List<List<BadlionCosmetic>> outfits = BadlionApi.outfits(Game.get().sessionId(), Game.get().sessionName(), ordered);
             if (gen != generation) {
                 return;
             }
-            final JsonArray results = response.has("d") ? response.getAsJsonArray("d") : new JsonArray();
             final Map<UUID, List<BadlionCosmetic>> next = new HashMap<>();
             for (int i = 0; i < ordered.size(); i++) {
-                final List<BadlionCosmetic> cosmetics = new ArrayList<>();
-                if (i < results.size() && results.get(i).isJsonObject()) {
-                    final JsonObject entry = results.get(i).getAsJsonObject();
-                    final JsonArray list = entry.has("d") ? entry.getAsJsonArray("d") : new JsonArray();
-                    for (int j = 0; j < list.size(); j++) {
-                        if (!list.get(j).isJsonObject()) {
-                            continue;
-                        }
-                        final BadlionCosmetic cosmetic = BadlionCosmetic.decode(list.get(j).getAsJsonObject());
-                        cosmetics.add(cosmetic);
-                        if (cosmetic.isCape()) {
-                            final String path = BadlionFiles.capePath(cosmetic.id);
-                            if (path != null) {
-                                com.ootruffle.clientmetics.asset.Textures.preload(path,
-                                        com.ootruffle.clientmetics.asset.Textures.Kind.CLOAK);
-                            }
-                            com.ootruffle.clientmetics.render.BadlionCapeRenderer.preload(cosmetic);
-                        }
-                    }
-                }
-                next.put(ordered.get(i), Collections.unmodifiableList(cosmetics));
+                next.put(ordered.get(i), outfits.get(i));
+                preload(outfits.get(i));
             }
             OUTFITS.keySet().retainAll(visible);
             OUTFITS.putAll(next);

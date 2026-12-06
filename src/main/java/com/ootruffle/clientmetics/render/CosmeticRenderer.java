@@ -344,24 +344,49 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
         if (player == Minecraft.getMinecraft().thePlayer && !config.showOwn && !PreviewRenderer.isRendering()) {
             essential = null;
         }
-        // This mod's own cosmetic, whatever else they wear.
-        // The ArkoSharks: only on you, and only with the bell collar's grant (see the Clientmetics tab).
-        if (Minecraft.getMinecraft().thePlayer != null && com.ootruffle.clientmetics.cosmetic.Recolours.ownModelsUnlocked()
-                && player.getUniqueID().equals(Minecraft.getMinecraft().thePlayer.getUniqueID())
-                && (config.showOwn || PreviewRenderer.isRendering())) {
-            if (PreviewRenderer.showsOwn(WardrobeSource.ARKOSHARK_TECH, config.arkoSharkTech)) {
-                ArkoSharkTech.render(player, renderer.getMainModel(), scale);
-            }
-            if (PreviewRenderer.showsOwn(WardrobeSource.ARKOSHARK, config.arkoShark)) {
-                ArkoShark.render(player, renderer.getMainModel(), scale);
-            }
-        }
         final var labymodPreview = PreviewRenderer.labyModPreview(player.getUniqueID());
-        if (labymodPreview == null) {
-            BellCollar.render(player, renderer.getMainModel(), partialTicks);
+        // Cosmetics uploaded to the Clientmetics server (this mod's own among them), picked in the
+        // Clientmetics tab, whatever else they wear.
+        final List<com.ootruffle.clientmetics.net.RecolourApi.Item> serverItems = PreviewRenderer.serverItemsFor(player.getUniqueID());
+        if (!serverItems.isEmpty()) {
+            GlStateManager.enableBlend();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GlStateManager.color(1, 1, 1, 1);
+            Molang.Scope itemScope = null;
+            for (com.ootruffle.clientmetics.net.RecolourApi.Item item : serverItems) {
+                switch (item.type()) {
+                    case "geo" -> {
+                        if (item.model() == null) {
+                            break;
+                        }
+                        if (itemScope == null) {
+                            itemScope = scope(player, limbSwing, limbSwingAmount, partialTicks, netHeadYaw, headPitch);
+                        }
+                        final GeoCosmetic geo = Assets.get("geo", com.ootruffle.clientmetics.asset.ServerItems.geoKey(item),
+                                GeoCosmetic::load, com.ootruffle.clientmetics.asset.ServerItems.RETRY_MS);
+                        renderGeo(player, renderer.getMainModel(), geo, null, itemScope, null, null,
+                                com.ootruffle.clientmetics.asset.ServerItems.key(item), null);
+                    }
+                    case "obj" -> ServerItemRenderer.renderObj(player, renderer.getMainModel(), item, scale);
+                    case "elytra" -> ServerItemRenderer.renderElytra(player, item, scale);
+                    case "collar" -> {
+                        if (labymodPreview == null) {
+                            BellCollar.render(player, renderer.getMainModel(), item, partialTicks);
+                        }
+                    }
+                    case "plush" -> ArkoShark.render(player, renderer.getMainModel(), item, scale);
+                    default -> {}
+                }
+            }
+            GlStateManager.color(1, 1, 1, 1);
+            GlStateManager.disableBlend();
         }
         final List<LabyModCatalog.Item> labymod = labymodPreview != null ? labymodPreview.models()
                 : PreviewRenderer.isRendering() || Cloaks.hasBadlionCape(player.getUniqueID()) ? List.of()
+                : Cloaks.hasServerCape(player.getUniqueID())
+                        // A server cape owns the cape slot: keep their other LabyMod models only.
+                        ? LabyModCosmeticManager.models(player.getUniqueID()).stream()
+                                .filter(item -> !LabyModRenderer.hasRenderableCape(item)).toList()
                 : LabyModCosmeticManager.models(player.getUniqueID());
         if (outfit.isEmpty() && (dawn == null || dawn.isEmpty())
                 && (essential == null || essential.equipped.isEmpty()) && labymod.isEmpty()) {

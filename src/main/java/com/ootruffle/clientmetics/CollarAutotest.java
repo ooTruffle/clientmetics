@@ -9,7 +9,9 @@ import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 
 /**
- * Dev-only check of the bell collar ({@code CLIENTMETICS_AUTOTEST=collar}): grants it in memory,
+ * Dev-only check of the bell collar ({@code CLIENTMETICS_AUTOTEST=collar}), against a local server
+ * ({@code -Dclientmetics.server=...}): {@code CLIENTMETICS_TEST_ITEMS} is a JSON file holding what a
+ * sync's {@code availableItems} would, with the {@code bell_collar} item. Puts it on in memory,
  * screenshots it hanging still, walks, turns and jumps to swing it (counting the jingles), recolours
  * the strap, opens its settings in the wardrobe, then puts everything back and quits.
  */
@@ -28,11 +30,16 @@ final class CollarAutotest {
         ticks++;
         // In memory only (never saved: nothing here calls Config.save()).
         config.termsNoticeSeen = true;
-        config.grantedExtras = java.util.Collections.singletonList(Recolours.BELL_COLLAR);
+        config.extrasMigrated = true;
         mc.gameSettings.pauseOnLostFocus = false;
         if (step == 0) {
             if (mc.currentScreen instanceof GuiMainMenu && mc.theWorld == null) {
-                config.bellCollar = true;
+                final java.util.List<Config.ServerItem> available = new java.util.ArrayList<>();
+                for (com.ootruffle.clientmetics.net.RecolourApi.Item item : ServerItemAutotest.load()) {
+                    available.add(Config.ServerItem.of(item));
+                }
+                config.serverItemsAvailable = available;
+                wear(config, true);
                 mc.launchIntegratedServer("clientmetics-collar", "clientmetics-collar",
                         new WorldSettings(1234L, WorldSettings.GameType.CREATIVE, false, false, WorldType.FLAT));
                 next();
@@ -64,11 +71,11 @@ final class CollarAutotest {
                 }
                 if (ticks == 140) {
                     DevAutotest.screenshot(mc, "clientmetics-collar-still.png");
-                    config.bellCollar = false; // The skin's own painted collar, to compare.
+                    wear(config, false); // The skin's own painted collar, to compare.
                 }
                 if (ticks == 160) {
                     DevAutotest.screenshot(mc, "clientmetics-collar-off.png");
-                    config.bellCollar = true;
+                    wear(config, true);
                     mc.gameSettings.thirdPersonView = 1; // From behind: the clasp.
                 }
                 if (ticks == 200) {
@@ -91,8 +98,8 @@ final class CollarAutotest {
                 }
                 if (ticks > 160) {
                     KeyBinding.setKeyBindState(forward, false);
-                    Clientmetics.LOGGER.info("[autotest] bell rang {} times while moving (0 while standing: {})",
-                            BellCollar.rings - ringsBefore, ringsBefore == 0);
+                    Clientmetics.LOGGER.info("[autotest] bell rang {} times while moving (0 while standing: {}), {} jingle(s) played",
+                            BellCollar.rings - ringsBefore, ringsBefore == 0, BellCollar.played);
                     Recolours.setOwn(Recolours.BELL_COLLAR_KEY, 0x3B6BFF);
                     next();
                 }
@@ -103,13 +110,14 @@ final class CollarAutotest {
                     mc.gameSettings.hideGUI = false;
                     mc.gameSettings.thirdPersonView = 0;
                     mc.gameSettings.fovSetting = fov;
+                    com.ootruffle.clientmetics.render.WardrobeSource.select(com.ootruffle.clientmetics.render.WardrobeSource.CLIENTMETICS);
                     mc.displayGuiScreen(Clientmetics.wardrobeScreen());
                     next();
                 }
                 break;
             case 4:
                 if (ticks == 60 && mc.currentScreen instanceof com.ootruffle.clientmetics.render.WardrobeDev) {
-                    ((com.ootruffle.clientmetics.render.WardrobeDev) mc.currentScreen).devSelect(Recolours.BELL_COLLAR_KEY);
+                    ((com.ootruffle.clientmetics.render.WardrobeDev) mc.currentScreen).devSelect(com.ootruffle.clientmetics.asset.ServerItems.KEY_PREFIX + Recolours.BELL_COLLAR);
                 }
                 if (ticks > 140) {
                     DevAutotest.screenshot(mc, "clientmetics-collar-wardrobe.png");
@@ -152,6 +160,11 @@ final class CollarAutotest {
         } catch (Exception e) {
             Clientmetics.LOGGER.warn("[autotest] couldn't use the test skin: {}", e.toString());
         }
+    }
+
+    /** Puts the bell collar on or takes it off, in memory only. */
+    private static void wear(Config config, boolean on) {
+        config.serverItems = on ? new java.util.ArrayList<>(java.util.List.of(Recolours.BELL_COLLAR)) : new java.util.ArrayList<>();
     }
 
     private static void next() {

@@ -64,14 +64,14 @@ public final class Config {
      */
     public boolean recolours = true;
     /**
-     * Wear the ArkoShark Plush / ArkoShark Tech shoulder models (the wardrobe's Clientmetics tab).
-     * Unlocked by the same colour-server grant as the bell collar; see
-     * {@link com.ootruffle.clientmetics.cosmetic.Recolours#ownModelsUnlocked}.
+     * Whether you wore the ArkoShark Plush, ArkoShark Tech and bell collar before they became
+     * uploaded items: read once, to pick those items for you ({@link #extrasMigrated}).
      */
     public boolean arkoShark;
     public boolean arkoSharkTech;
-    /** Wear the bell collar (only if the colour server has granted it to you; see {@link com.ootruffle.clientmetics.cosmetic.Recolours}). */
     public boolean bellCollar = true;
+    /** Set once {@link #arkoShark}, {@link #arkoSharkTech} and {@link #bellCollar} were carried over into {@link #serverItems}. */
+    public boolean extrasMigrated;
     /** Your bell collar jingles as it swings, for everyone who sees it. */
     public boolean bellJingle = true;
     /**
@@ -79,8 +79,79 @@ public final class Config {
      * what you hear, not whether yours jingles for others (that's {@link #bellJingle}).
      */
     public int bellVolume = 100;
-    /** The extras the colour server last said you may wear, so they show in singleplayer too. */
-    public java.util.List<String> grantedExtras = new java.util.ArrayList<>();
+    /** The Clientmetics server cape you picked in the wardrobe ("" for none). */
+    public String serverCape = "";
+    /** The Clientmetics server capes you may pick, as of the last sync (so the wardrobe has them offline). */
+    public java.util.List<ServerCape> serverCapes = new java.util.ArrayList<>();
+
+    /** One cape the Clientmetics server lets you pick. */
+    public static final class ServerCape {
+        public String id;
+        public String name;
+        public String hash;
+        public int fps;
+    }
+
+    /** The other Clientmetics server cosmetics you picked (ids, one per slot). */
+    public java.util.List<String> serverItems = new java.util.ArrayList<>();
+    /** The other Clientmetics server cosmetics you may pick, as of the last sync. */
+    public java.util.List<ServerItem> serverItemsAvailable = new java.util.ArrayList<>();
+
+    /** One uploaded cosmetic the Clientmetics server lets you pick (see {@code RecolourApi.Item}). */
+    public static final class ServerItem {
+        public String id;
+        public String type;
+        public String name;
+        public String slot;
+        public String attach;
+        public String model;
+        public String texture;
+        public String animation;
+        public float x;
+        public float y;
+        public float z;
+        public float pitch;
+        public float yaw;
+        public float roll;
+        public float scale = 1;
+        /** Every file by kind (a collar's bell, clasp, strap, sound1..4), or null in an older config. */
+        public java.util.Map<String, String> files;
+        public boolean jingle = true;
+
+        public static ServerItem of(com.ootruffle.clientmetics.net.RecolourApi.Item item) {
+            final ServerItem out = new ServerItem();
+            out.id = item.id();
+            out.type = item.type();
+            out.name = item.name();
+            out.slot = item.slot();
+            out.attach = item.attach();
+            out.model = item.model();
+            out.texture = item.texture();
+            out.animation = item.animation();
+            out.x = item.x();
+            out.y = item.y();
+            out.z = item.z();
+            out.pitch = item.pitch();
+            out.yaw = item.yaw();
+            out.roll = item.roll();
+            out.scale = item.scale();
+            out.files = new java.util.TreeMap<>(item.files());
+            out.jingle = item.jingle();
+            return out;
+        }
+
+        /** Null if a hand-edited config left out what it needs. */
+        public com.ootruffle.clientmetics.net.RecolourApi.Item item() {
+            final java.util.Map<String, String> all = files == null ? java.util.Map.of() : java.util.Map.copyOf(files);
+            if (id == null || type == null || (texture == null && !("collar".equals(type) && all.containsKey("bell")
+                    && all.containsKey("clasp") && all.containsKey("strap")))) {
+                return null;
+            }
+            return new com.ootruffle.clientmetics.net.RecolourApi.Item(id, type, name == null ? id : name,
+                    slot == null ? "other" : slot, attach == null ? "" : attach, model, texture, animation,
+                    x, y, z, pitch, yaw, roll, scale <= 0 ? 1 : scale, java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(all)), jingle);
+        }
+    }
     /**
      * Look for a newer Clientmetics on GitHub once per launch and offer to install it (a OneConfig
      * notification, or a prompt on the title screen without OneConfig). See {@link com.ootruffle.clientmetics.update.Updater}.
@@ -89,6 +160,11 @@ public final class Config {
     /** Show your own equipped cosmetics in third person. */
     public boolean showOwn = true;
     public boolean showCloaks = true;
+    /**
+     * With PolyPlus 2.6+, show a Clientmetics cloak even when the player has a PolyPlus cape (or
+     * any cape PolyPlus ranks above Clientmetics). Off: PolyPlus's cape order decides.
+     */
+    public boolean overPolyPlusCapes = false;
     public boolean showHats = true;
     public boolean showBodywear = true;
     public boolean showGeckolib = true;

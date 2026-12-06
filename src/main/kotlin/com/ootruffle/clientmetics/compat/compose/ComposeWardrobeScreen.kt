@@ -89,6 +89,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ootruffle.clientmetics.asset.Catalog
+import com.ootruffle.clientmetics.asset.ServerItems
+import com.ootruffle.clientmetics.net.RecolourApi
 import com.ootruffle.clientmetics.compat.OneConfigCompat
 import com.ootruffle.clientmetics.cosmetic.CosmeticOptions
 import com.ootruffle.clientmetics.cosmetic.EssentialAccount
@@ -926,27 +928,16 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // This mod's own cosmetics, listed with every source once the colour server grants them.
-                val extras = if (view.source !== WardrobeSource.AURORA && view.source !== WardrobeSource.LABYMOD && view.source !== WardrobeSource.LABYMOD_CATALOG && view.source.canToggle() && Config.get().recolours && Recolours.granted(Recolours.BELL_COLLAR)) {
-                    listOf(WardrobeSource.Item.extra(Recolours.BELL_COLLAR_KEY, "Bell Collar"))
-                } else {
-                    emptyList()
-                }
-                val open = selected?.let { key -> (view.equipped + extras).firstOrNull { it.key == key } }
+                val open = selected?.let { key -> view.equipped.firstOrNull { it.key == key } }
                 if (open != null) {
                     Settings(view, open)
                 } else if (view.source !== WardrobeSource.LABYMOD_CATALOG || view.source.canToggle()) {
                     Text("EQUIPPED", color = theme.textColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     when {
                         !view.loaded -> Label(if (view.busy) "Loading..." else "Not loaded", 13.sp, theme.textColorSecondary)
-                        view.equipped.isEmpty() && extras.isEmpty() -> Label("Nothing yet", 13.sp, theme.textColorSecondary)
+                        view.equipped.isEmpty() -> Label("Nothing yet", 13.sp, theme.textColorSecondary)
                         else -> for (c in view.equipped.take(6)) {
                             ListRow(c.name, if (hasSettings(view.source, c)) ({ selected = c.key }) else null)
-                        }
-                    }
-                    if (view.loaded) {
-                        for (c in extras) {
-                            ListRow(c.name + if (Config.get().bellCollar) "" else " (off)") { selected = c.key }
                         }
                     }
                 }
@@ -1076,9 +1067,17 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
         }
     }
 
-    /** Whether equipped cosmetics of this source have a settings panel: Lunar's own settings, or a colour. */
+    /**
+     * Whether equipped cosmetics of this source have a settings panel: Lunar's own settings, or a
+     * colour. On the Clientmetics tab only a bell collar has one.
+     */
     private fun hasSettings(source: WardrobeSource, item: WardrobeSource.Item): Boolean =
-        source !== WardrobeSource.CLIENTMETICS && (source.hasSettings() && source.canToggle() || canColour(source, item))
+        if (source === WardrobeSource.CLIENTMETICS) collarOf(item) != null
+        else source.hasSettings() && source.canToggle() || canColour(source, item)
+
+    /** The uploaded bell collar this card is, or null. */
+    private fun collarOf(item: WardrobeSource.Item): RecolourApi.Item? =
+        Recolours.availableItems().firstOrNull { it.type() == "collar" && ServerItems.key(it) == item.key }
 
     private fun canColour(source: WardrobeSource, item: WardrobeSource.Item): Boolean =
         Config.get().recolours && when (source) {
@@ -1098,17 +1097,14 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             IconButton("left-arrow", 16.dp) { selected = null }
             Label(item.name, 13.sp, theme.textColor, FontWeight.Medium, maxLines = 1)
         }
-        if (item.key == Recolours.BELL_COLLAR_KEY) {
+        if (view.source === WardrobeSource.CLIENTMETICS) {
+            // A bell collar: whether yours jingles (for everyone), and the strap's colour.
             val config = Config.get()
-            CheckRow("Wear it", "bell", config.bellCollar) {
-                config.bellCollar = !config.bellCollar
-                Recolours.wearChanged()
-            }
             CheckRow("Jingle", "jingle", config.bellJingle) {
                 config.bellJingle = !config.bellJingle
                 Recolours.wearChanged()
             }
-            ColourSetting(item.key)
+            ColourSetting(item.colourKey)
             return
         }
         val state = view.lunarState

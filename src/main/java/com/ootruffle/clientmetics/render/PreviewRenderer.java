@@ -115,6 +115,32 @@ public final class PreviewRenderer {
         return o != null ? o.contains(key) : configured;
     }
 
+    /**
+     * The uploaded Clientmetics cosmetics to draw on this player: a Clientmetics-tab preview's picks
+     * (by {@link WardrobeSource.Item#key}), else what they wear. Yours only while you show your own
+     * cosmetics (or in a preview).
+     */
+    public static java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Item> serverItemsFor(UUID uuid) {
+        final java.util.Set<String> o = ownOverride;
+        if (o != null) {
+            if (o.isEmpty()) {
+                return Collections.emptyList();
+            }
+            final java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Item> out = new java.util.ArrayList<>();
+            for (com.ootruffle.clientmetics.net.RecolourApi.Item item : com.ootruffle.clientmetics.cosmetic.Recolours.availableItems()) {
+                if (o.contains(com.ootruffle.clientmetics.asset.ServerItems.key(item))) {
+                    out.add(item);
+                }
+            }
+            return out;
+        }
+        final net.minecraft.client.entity.EntityPlayerSP me = net.minecraft.client.Minecraft.getMinecraft().thePlayer;
+        if (me != null && me.getUniqueID().equals(uuid) && !com.ootruffle.clientmetics.Config.get().showOwn && !rendering) {
+            return Collections.emptyList();
+        }
+        return com.ootruffle.clientmetics.cosmetic.Recolours.serverItems(uuid);
+    }
+
     /** Draws {@code entity} wearing none of the accounts' cosmetics, only these of this mod's own models. */
     public static void drawOwn(EntityLivingBase entity, java.util.Set<String> keys, Framing framing,
                                int boxX, int boxY, int boxW, int boxH, float extraYaw) {
@@ -170,10 +196,16 @@ public final class PreviewRenderer {
 
     static void drawAuroraCape(EntityLivingBase entity, String cape, Framing framing,
                                int x, int y, int w, int h, float yaw) {
+        drawOwnWithCape(entity, Collections.emptySet(), cape, framing, x, y, w, h, yaw);
+    }
+
+    /** Draws this mod's own models and a cape texture (any path {@code Textures} reads), or no cape for null. */
+    static void drawOwnWithCape(EntityLivingBase entity, java.util.Set<String> keys, String cape, Framing framing,
+                                int x, int y, int w, int h, float yaw) {
         auroraPreview = true;
         auroraCape = cape;
         try {
-            drawOwn(entity, Collections.emptySet(), framing, x, y, w, h, yaw);
+            drawOwn(entity, keys, framing, x, y, w, h, yaw);
         } finally {
             auroraPreview = false;
             auroraCape = null;

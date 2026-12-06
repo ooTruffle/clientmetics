@@ -62,9 +62,9 @@ public abstract class WardrobeSource {
         /** The Badlion cosmetic ID, or -1 for every other source. */
         public final int badlionId;
 
-        /** One of this mod's own cosmetics (the bell collar): no card, only its settings. */
-        public static Item extra(String key, String name) {
-            return new Item(key, name, "", true, true, -1, null, null);
+        /** One cosmetic uploaded to the Clientmetics server, coloured by its own key. */
+        public static Item serverItem(String key, String colourKey, String name, String category, boolean equipped) {
+            return new Item(key, colourKey, name, category, equipped, true, -1, null, null, -1);
         }
 
         /** One Badlion cosmetic (its ID is per type, so the key carries the type too). */
@@ -108,12 +108,8 @@ public abstract class WardrobeSource {
     public static final WardrobeSource LABYMOD_CATALOG = new LabyModCatalogPreview();
     /** Badlion's equipped outfit (read-only: Badlion doesn't expose what you own). */
     public static final WardrobeSource BADLION = new Badlion();
-    /** This mod's own models, unlocked with the bell collar. */
+    /** The Clientmetics server's capes and other cosmetics (this mod's own among them). */
     public static final WardrobeSource CLIENTMETICS = new Clientmetics();
-
-    /** Item keys of this mod's own models. */
-    public static final String ARKOSHARK = "clientmetics:arkoshark";
-    public static final String ARKOSHARK_TECH = "clientmetics:arkoshark_tech";
 
     private static WardrobeSource current = LabyModFiles.offlineCatalog() ? LABYMOD_CATALOG : LUNAR;
 
@@ -873,42 +869,40 @@ public abstract class WardrobeSource {
     private static final class Badlion extends WardrobeSource {
         @Override public String name() { return "Badlion"; }
         @Override public boolean available() { return BadlionAccount.available(); }
-        @Override protected Object state() {
-            return java.util.Arrays.asList(BadlionAccount.state(), Config.get().badlionCape);
-        }
+        @Override protected Object state() { return BadlionAccount.state(); }
         @Override public String status() { return BadlionAccount.status(); }
-        @Override public boolean busy() { return BadlionAccount.busy(); }
+        @Override public boolean busy() { return BadlionAccount.isBusy(); }
         @Override public void refresh() { BadlionAccount.refresh(); }
         @Override public void onWardrobeClosed() { BadlionAccount.clear(); }
-        @Override public boolean canToggle() { return true; }
         @Override public boolean canToggle(Item item) {
             return item.badlionId > 0 && "cape".equals(item.category);
         }
         @Override public boolean hasSettings() { return false; }
-        @Override public int ownedCount() { return equipped().size(); }
 
-        @Override public void toggle(Item item) {
-            if (!canToggle(item)) {
-                return;
+        @Override
+        public int ownedCount() {
+            final BadlionAccount.State s = BadlionAccount.state();
+            return s == null ? 0 : s.equipped.size();
+        }
+
+        @Override
+        public void toggle(Item item) {
+            if (canToggle(item)) {
+                BadlionAccount.toggle(item.badlionId);
             }
-            final Config config = Config.get();
-            config.badlionCape = !config.badlionCape;
-            Config.save();
         }
 
         @Override
         protected void build(Object raw, List<Item> owned, List<Item> equipped) {
-            final Object value = raw instanceof java.util.List ? ((java.util.List<?>) raw).get(0) : raw;
-            final BadlionAccount.State snapshot = (BadlionAccount.State) value;
+            final BadlionAccount.State state = (BadlionAccount.State) raw;
             final BadlionCatalog catalog = BadlionCatalog.get();
-            for (BadlionCosmetic cosmetic : snapshot.equipped) {
+            for (BadlionCosmetic cosmetic : state.equipped) {
                 final String type = cosmetic.type == null ? "" : cosmetic.type.toLowerCase(java.util.Locale.ROOT);
                 final String known = catalog == null ? null : catalog.name(cosmetic.type, cosmetic.id);
                 final String name = known != null ? known
                         : (type.isEmpty() ? "Cosmetic" : pretty(type)) + " #" + cosmetic.id;
-                final boolean cape = cosmetic.isCape() && cosmetic.id > 0;
-                final boolean on = !cape || Config.get().badlionCape;
-                final Item item = Item.badlion("badlion:" + type + ":" + cosmetic.id, name, type, on, cape, cosmetic.id);
+                final boolean on = state.isEquipped(cosmetic);
+                final Item item = Item.badlion("badlion:" + type + ":" + cosmetic.id, name, type, on, cosmetic.isCape(), cosmetic.id);
                 owned.add(item);
                 if (on) {
                     equipped.add(item);
@@ -918,8 +912,8 @@ public abstract class WardrobeSource {
 
         @Override
         public void drawOutfit(EntityLivingBase entity, int x, int y, int w, int h, float yaw) {
-            final BadlionAccount.State snapshot = BadlionAccount.state();
-            PreviewRenderer.drawBadlionCape(entity, snapshot == null ? null : snapshot.cape(),
+            final BadlionAccount.State state = BadlionAccount.state();
+            PreviewRenderer.drawBadlionCape(entity, state == null ? null : state.cape(),
                     PreviewRenderer.FULL, x, y, w, h, yaw);
         }
 
@@ -936,57 +930,144 @@ public abstract class WardrobeSource {
     // ---- Clientmetics ----
 
     /**
-     * This mod's own shoulder models (bundled, nothing to sign in to), switched on and off in the
-     * config. The tab is only there while {@link Recolours#ownModelsUnlocked}, the bell collar's grant.
+     * The capes the Clientmetics server lets you pick (one at a time) and the other cosmetics
+     * uploaded to it (one per slot; the bell collar and the ArkoSharks among them), from the last
+     * sync. The tab is there when any of them is.
      */
     private static final class Clientmetics extends WardrobeSource {
+        private String stateKey;
+        private Object stateObject;
+
         @Override public String name() { return "Clientmetics"; }
-        @Override public boolean available() { return Recolours.ownModelsUnlocked(); }
-        // Boxed small ints are cached, so the item lists are rebuilt only when a switch changes.
+        @Override public boolean available() { return !capes().isEmpty() || !items().isEmpty(); }
+        // The same object while nothing changed, so the item lists are rebuilt only after a change.
         @Override protected Object state() {
             final Config c = Config.get();
-            return (c.arkoShark ? 1 : 0) | (c.arkoSharkTech ? 2 : 0);
+            final StringBuilder key = new StringBuilder();
+            key.append(c.serverCape);
+            for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : capes()) {
+                key.append('|').append(cape);
+            }
+            key.append('|').append(c.serverItems);
+            for (com.ootruffle.clientmetics.net.RecolourApi.Item item : items()) {
+                key.append('|').append(item);
+            }
+            final String now = key.toString();
+            if (!now.equals(stateKey)) {
+                stateKey = now;
+                stateObject = new Object();
+            }
+            return stateObject;
         }
-        @Override public String status() { return ""; }
+        @Override public String status() {
+            return (!capes().isEmpty() || !items().isEmpty()) && !Config.get().termsNoticeSeen
+                    ? "Accept the Clientmetics notice to wear these." : "";
+        }
         @Override public boolean busy() { return false; }
         @Override public void refresh() {}
-        @Override public boolean hasSettings() { return false; }
-        @Override public int ownedCount() { return 2; }
+        // A collar's settings (wear it, jingle, the strap's colour).
+        @Override public boolean hasSettings() { return true; }
+        @Override public int ownedCount() {
+            return capes().size() + items().size();
+        }
+
+        private static java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Item> items() {
+            final Config c = Config.get();
+            return c.enabled && c.recolours ? Recolours.availableItems() : Collections.emptyList();
+        }
+
+        private static java.util.List<com.ootruffle.clientmetics.net.RecolourApi.Cape> capes() {
+            final Config c = Config.get();
+            return c.enabled && c.recolours ? Recolours.availableCapes() : Collections.emptyList();
+        }
 
         @Override
         public void toggle(Item item) {
             final Config c = Config.get();
-            if (ARKOSHARK.equals(item.key)) {
-                c.arkoShark = !c.arkoShark;
-            } else if (ARKOSHARK_TECH.equals(item.key)) {
-                c.arkoSharkTech = !c.arkoSharkTech;
-            } else {
+            final String itemId = com.ootruffle.clientmetics.asset.ServerItems.idOfKey(item.key);
+            if (itemId != null) {
+                Recolours.toggleOwnItem(itemId);
                 return;
             }
-            Config.save();
+            if (item.key.startsWith(com.ootruffle.clientmetics.asset.ServerCapes.PREFIX)) {
+                for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : capes()) {
+                    if (com.ootruffle.clientmetics.asset.ServerCapes.path(cape).equals(item.key)) {
+                        Recolours.setOwnCape(cape.id().equals(c.serverCape) ? null : cape.id());
+                    }
+                }
+            }
         }
 
         @Override
         protected void build(Object raw, List<Item> owned, List<Item> equipped) {
             final Config c = Config.get();
-            final Item plush = new Item(ARKOSHARK, "ArkoShark Plush", "shoulder", c.arkoShark, true, -1, null);
-            final Item tech = new Item(ARKOSHARK_TECH, "ArkoShark Tech", "shoulder", c.arkoSharkTech, true, -1, null);
-            owned.add(plush);
-            owned.add(tech);
-            if (plush.equipped) equipped.add(plush);
-            if (tech.equipped) equipped.add(tech);
+            for (com.ootruffle.clientmetics.net.RecolourApi.Cape cape : capes()) {
+                final Item item = new Item(com.ootruffle.clientmetics.asset.ServerCapes.path(cape), cape.name(), "cape",
+                        cape.id().equals(c.serverCape), true, -1, null);
+                owned.add(item);
+                if (item.equipped) equipped.add(item);
+            }
+            final java.util.Set<String> worn = new java.util.HashSet<>();
+            for (com.ootruffle.clientmetics.net.RecolourApi.Item item : Recolours.ownItems()) {
+                worn.add(item.id());
+            }
+            for (com.ootruffle.clientmetics.net.RecolourApi.Item uploaded : items()) {
+                // The category is the slot: the wardrobe's previews frame by it.
+                final Item item = Item.serverItem(com.ootruffle.clientmetics.asset.ServerItems.key(uploaded), uploaded.colourKey(),
+                        uploaded.name(), uploaded.slot(), worn.contains(uploaded.id()));
+                owned.add(item);
+                if (item.equipped) equipped.add(item);
+            }
         }
 
         @Override
         public void drawOutfit(EntityLivingBase entity, int x, int y, int w, int h, float yaw) {
             final java.util.Set<String> on = new java.util.HashSet<>();
-            for (Item item : equipped()) on.add(item.key);
-            PreviewRenderer.drawOwn(entity, on, PreviewRenderer.FULL, x, y, w, h, yaw);
+            String cape = null;
+            boolean back = false;
+            for (Item item : equipped()) {
+                if ("cape".equals(item.category)) {
+                    cape = item.key;
+                } else {
+                    on.add(item.key);
+                    back |= "wings".equals(item.category) || "back".equals(item.category);
+                }
+            }
+            // Turned round to show a cape (or wings) off.
+            PreviewRenderer.drawOwnWithCape(entity, on, cape, PreviewRenderer.FULL, x, y, w, h,
+                    cape != null || back ? yaw + 180 : yaw);
+        }
+
+        /** How to frame an uploaded cosmetic's card, by its slot. */
+        private static PreviewRenderer.Framing framingFor(String slot) {
+            switch (slot) {
+                case "hat":
+                case "face":
+                    return PreviewRenderer.framingForDawn("hat");
+                case "back":
+                    return PreviewRenderer.BACK;
+                case "wings":
+                    return PreviewRenderer.framingForDawn("wing");
+                case "feet":
+                    return PreviewRenderer.framingForDawn("boot");
+                case "neck":
+                case "left_shoulder":
+                case "right_shoulder":
+                    return PreviewRenderer.SHOULDER;
+                default:
+                    return PreviewRenderer.FULL;
+            }
         }
 
         @Override
         public void drawItem(EntityLivingBase entity, Item item, int x, int y, int w, int h) {
-            PreviewRenderer.drawOwn(entity, Collections.singleton(item.key), PreviewRenderer.SHOULDER, x, y, w, h, 0);
+            if ("cape".equals(item.category)) {
+                PreviewRenderer.drawAuroraCape(entity, item.key, PreviewRenderer.framingForDawn("cape"), x, y, w, h, 0);
+            } else if (item.key.startsWith(com.ootruffle.clientmetics.asset.ServerItems.KEY_PREFIX)) {
+                PreviewRenderer.drawOwn(entity, Collections.singleton(item.key), framingFor(item.category), x, y, w, h, 0);
+            } else {
+                PreviewRenderer.drawOwn(entity, Collections.singleton(item.key), PreviewRenderer.SHOULDER, x, y, w, h, 0);
+            }
         }
     }
 

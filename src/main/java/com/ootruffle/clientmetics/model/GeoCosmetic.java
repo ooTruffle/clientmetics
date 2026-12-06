@@ -10,6 +10,7 @@ import com.ootruffle.clientmetics.asset.DawnCatalog;
 import com.ootruffle.clientmetics.asset.DawnFiles;
 import com.ootruffle.clientmetics.asset.EssentialCatalog;
 import com.ootruffle.clientmetics.asset.EssentialFiles;
+import com.ootruffle.clientmetics.asset.ServerItems;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -131,6 +132,9 @@ public final class GeoCosmetic {
         if (gekPath.startsWith(EssentialFiles.PREFIX)) {
             return loadEssential(gekPath.substring(EssentialFiles.PREFIX.length()));
         }
+        if (gekPath.startsWith(ServerItems.GEO_PREFIX)) {
+            return loadServerItem(gekPath.substring(ServerItems.GEO_PREFIX.length()));
+        }
         final JsonObject gek = json(gekPath);
         // "model" is a path, or an object of path -> Molang condition ({"...geo.json": "!q.is_slim_model", ...}).
         final List<GeoModel> models = new ArrayList<>();
@@ -238,6 +242,50 @@ public final class GeoCosmetic {
             return name.isBlank() ? null : name;
         }
         return animation.getAsJsonPrimitive().isString() ? animation.getAsString() : null;
+    }
+
+    /**
+     * A Blockbench model uploaded to the Clientmetics server, from {@link ServerItems#geoKey}:
+     * {@code <model>/<texture>/<animation or ->/<attach>/<slot>}. Attached to its bones (named
+     * head, body, right_arm ...), or whole to the head or body. Of its clips, one ending in walk
+     * or move plays while moving, one ending in idle otherwise, else the first loops. A hat, bodywear,
+     * legwear or shoes hide under that piece of armour.
+     */
+    private static GeoCosmetic loadServerItem(String key) throws Exception {
+        final String[] parts = key.split("/", -1);
+        if (parts.length != 5) {
+            throw new IllegalArgumentException("bad server item key " + key);
+        }
+        final List<GeoModel> models = Collections.singletonList(GeoModel.parse(json(ServerItems.file(parts[0], "json"))));
+        final List<Molang.Expr> conditions = Collections.singletonList(Molang.constant(1));
+        Map<String, GeoAnimation> animations = Collections.emptyMap();
+        final List<State> states = new ArrayList<>();
+        if (!"-".equals(parts[2])) {
+            animations = GeoAnimation.parseFile(json(ServerItems.file(parts[2], "json")));
+            final String[][] clips = {{"walk", "query.is_moving"}, {"move", "query.is_moving"}, {"idle", null}};
+            for (String[] clip : clips) {
+                for (String name : animations.keySet()) {
+                    if (name.toLowerCase(java.util.Locale.ROOT).endsWith(clip[0])) {
+                        states.add(new State(name, clip[1] == null ? Molang.constant(1) : Molang.compile(clip[1])));
+                        break;
+                    }
+                }
+            }
+            if (states.isEmpty() && !animations.isEmpty()) {
+                states.add(new State(animations.keySet().iterator().next(), Molang.constant(1)));
+            }
+        }
+        final String attachedBone = "head".equals(parts[3]) ? "HEAD" : "body".equals(parts[3]) ? "SHOULDER" : "NONE";
+        final int armour;
+        switch (parts[4]) {
+            case "hat": armour = 3; break;
+            case "body": armour = 2; break;
+            case "legs": armour = 1; break;
+            case "feet": armour = 0; break;
+            default: armour = -1; break;
+        }
+        return new GeoCosmetic("", attachedBone, ServerItems.file(parts[1], "png"), models, conditions, animations, states,
+                new java.util.HashMap<>(), false, armour < 0 ? new int[0] : new int[]{armour}, new float[0][]);
     }
 
     private static GeoCosmetic loadDawn(String slug) throws Exception {

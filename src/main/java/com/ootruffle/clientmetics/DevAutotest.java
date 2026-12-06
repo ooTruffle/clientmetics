@@ -33,6 +33,10 @@ public final class DevAutotest {
     /** {@code CLIENTMETICS_AUTOTEST=essential-colour}: Essential cat ears in several colours (see {@link EssentialRecolourAutotest}). */
     /** {@code CLIENTMETICS_AUTOTEST=collar}: the bell collar (see {@link CollarAutotest}). */
     private static final boolean COLLAR = DEV && "collar".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
+    /** {@code CLIENTMETICS_AUTOTEST=capes}: Clientmetics server capes (see {@link ServerCapeAutotest}). */
+    private static final boolean CAPES = DEV && "capes".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
+    /** {@code CLIENTMETICS_AUTOTEST=items}: other Clientmetics server cosmetics (see {@link ServerItemAutotest}). */
+    private static final boolean ITEMS = DEV && "items".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     /** {@code CLIENTMETICS_AUTOTEST=velo}: Velo capes (see {@link VeloAutotest}). */
     private static final boolean VELO = DEV && "velo".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     /** {@code CLIENTMETICS_AUTOTEST=updater}: the updater against the real latest release (see {@link UpdaterAutotest}). */
@@ -76,6 +80,12 @@ public final class DevAutotest {
         }
         if (SNEAK) {
             SneakAutotest.tick();
+        }
+        if (CAPES) {
+            ServerCapeAutotest.tick();
+        }
+        if (ITEMS) {
+            ServerItemAutotest.tick();
         }
         if (COLLAR) {
             CollarAutotest.tick();
@@ -287,7 +297,7 @@ public final class DevAutotest {
             case 1:
                 if (mc.thePlayer != null && badlionCapeTicks > 80) {
                     Config.get().showOwn = true;
-                    com.ootruffle.clientmetics.cosmetic.BadlionCosmeticManager.remember(
+                    com.ootruffle.clientmetics.cosmetic.BadlionCosmeticManager.showOutfit(
                             mc.thePlayer.getUniqueID(),
                             List.of(com.ootruffle.clientmetics.cosmetic.BadlionCosmetic.demo(badlionCapeId(), "CAPE")));
                     mc.gameSettings.hideGUI = false;

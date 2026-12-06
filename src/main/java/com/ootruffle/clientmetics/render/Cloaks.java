@@ -6,6 +6,7 @@ import com.ootruffle.clientmetics.asset.Catalog;
 import com.ootruffle.clientmetics.asset.DawnCatalog;
 import com.ootruffle.clientmetics.asset.DawnFiles;
 import com.ootruffle.clientmetics.asset.EssentialCatalog;
+import com.ootruffle.clientmetics.asset.ServerCapes;
 import com.ootruffle.clientmetics.asset.Textures;
 import com.ootruffle.clientmetics.cosmetic.AuroraCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.BadlionCosmeticManager;
@@ -15,6 +16,7 @@ import com.ootruffle.clientmetics.cosmetic.EssentialSnapshot;
 import com.ootruffle.clientmetics.cosmetic.Recolours;
 import com.ootruffle.clientmetics.cosmetic.VeloCosmeticManager;
 import com.ootruffle.clientmetics.model.GeoCosmetic;
+import com.ootruffle.clientmetics.net.RecolourApi;
 import java.util.UUID;
 import net.minecraft.util.ResourceLocation;
 
@@ -39,6 +41,10 @@ public final class Cloaks {
         if (!config.enabled || uuid == null) {
             return null;
         }
+        // An elytra from the Clientmetics server takes the cape's place, as in later versions.
+        if (ServerItemRenderer.wearsElytra(uuid)) {
+            return null;
+        }
         if (PreviewRenderer.isBadlionPreview(uuid)) {
             final String cape = PreviewRenderer.badlionCape();
             return cape == null ? null : Textures.get(cape, Textures.Kind.CLOAK);
@@ -55,6 +61,11 @@ public final class Cloaks {
         }
         if (!config.showCloaks) {
             return null;
+        }
+        // A cape the Clientmetics server gives this player beats every client's cape.
+        final RecolourApi.Cape server = PreviewRenderer.isPreviewing() ? null : Recolours.serverCape(uuid);
+        if (server != null) {
+            return Textures.get(ServerCapes.path(server), Textures.Kind.CLOAK);
         }
         final String badlion = config.badlionOn() && !PreviewRenderer.isPreviewing()
                 ? BadlionCosmeticManager.cape(uuid) : null;
@@ -106,7 +117,12 @@ public final class Cloaks {
     public static boolean hasBadlionCape(UUID uuid) {
         final Config config = Config.get();
         return config.enabled && config.badlionOn() && config.showCloaks && uuid != null
-                && BadlionCosmeticManager.capeCosmetic(uuid) != null;
+                && !hasServerCape(uuid) && BadlionCosmeticManager.capeCosmetic(uuid) != null;
+    }
+
+    /** Whether the Clientmetics server gives this player a cape (outside wardrobe previews). */
+    public static boolean hasServerCape(UUID uuid) {
+        return !PreviewRenderer.isPreviewing() && Recolours.serverCape(uuid) != null;
     }
 
     private static boolean hasLabyModelCape(UUID uuid) {
@@ -157,8 +173,15 @@ public final class Cloaks {
      */
     public static boolean hidesVanillaCape(UUID uuid) {
         final Config config = Config.get();
+        if (config.enabled && uuid != null && ServerItemRenderer.wearsElytra(uuid)) {
+            return true;
+        }
         if (!config.enabled || !config.showCloaks || uuid == null) {
             return false;
+        }
+        // A server cape owns the slot too: no flash of the Minecraft cape while it downloads.
+        if (hasServerCape(uuid)) {
+            return true;
         }
         // A Badlion cape owns the slot: don't fall back to the vanilla cape while it loads.
         if (hasBadlionCape(uuid)) {

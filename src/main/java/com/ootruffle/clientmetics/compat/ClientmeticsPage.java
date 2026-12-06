@@ -78,6 +78,10 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     @Switch(title = "Cloaks", subcategory = "Cosmetic Types")
     public boolean showCloaks = true;
 
+    @Switch(title = "Cloaks Over PolyPlus Capes", description = "With PolyPlus, show Clientmetics cloaks even on players with a PolyPlus cape. Off: PolyPlus's cape order decides. Does nothing while Clientmetics is turned off in that order.",
+            subcategory = "Cosmetic Types")
+    public boolean overPolyPlusCapes = false;
+
     @Switch(title = "Hats, Masks and Glasses", subcategory = "Cosmetic Types")
     public boolean showHats = true;
 
@@ -163,6 +167,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
                 || c.maxPlayers != INSTANCE.maxPlayers
                 || c.bellVolume != INSTANCE.bellVolume
                 || c.showCloaks != INSTANCE.showCloaks
+                || c.overPolyPlusCapes != INSTANCE.overPolyPlusCapes
                 || c.showHats != INSTANCE.showHats
                 || c.showBodywear != INSTANCE.showBodywear
                 || c.showGeckolib != INSTANCE.showGeckolib
@@ -187,6 +192,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         c.maxPlayers = INSTANCE.maxPlayers;
         c.bellVolume = INSTANCE.bellVolume;
         c.showCloaks = INSTANCE.showCloaks;
+        c.overPolyPlusCapes = INSTANCE.overPolyPlusCapes;
         c.showHats = INSTANCE.showHats;
         c.showBodywear = INSTANCE.showBodywear;
         c.showGeckolib = INSTANCE.showGeckolib;
@@ -230,6 +236,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         maxPlayers = c.maxPlayers;
         bellVolume = c.bellVolume;
         showCloaks = c.showCloaks;
+        overPolyPlusCapes = c.overPolyPlusCapes;
         showHats = c.showHats;
         showBodywear = c.showBodywear;
         showGeckolib = c.showGeckolib;
