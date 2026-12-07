@@ -83,6 +83,8 @@ public final class Recolours {
 
     // Worker thread only (ownDirty is set from the client thread).
     private static RecolourApi.Token token;
+    /** The account {@link #token} logged in as: a different one logs in again. */
+    private static volatile String tokenAccount;
     private static final Set<UUID> looked = new HashSet<>();
     private static long lastSync;
     private static long nextAttempt;
@@ -119,8 +121,27 @@ public final class Recolours {
         return uuid.equals(self) ? ownCape() : REMOTE_CAPES.get(uuid);
     }
 
-    /** The server capes you may pick (as of the last sync). */
+    /** The account logged in now, as text, or null. */
+    private static String account() {
+        try {
+            final UUID id = Game.get().sessionId();
+            return id == null ? null : id.toString();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Whether the saved capes and cosmetics you may pick are this account's (see {@link Config#serverPicksAccount}). */
+    private static boolean picksAreThisAccounts() {
+        // Both null only in offline dev sessions, which have no account.
+        return java.util.Objects.equals(account(), Config.get().serverPicksAccount);
+    }
+
+    /** The server capes you may pick (as of the last sync of this account). */
     public static java.util.List<RecolourApi.Cape> availableCapes() {
+        if (!picksAreThisAccounts()) {
+            return java.util.Collections.emptyList();
+        }
         final java.util.List<Config.ServerCape> saved = Config.get().serverCapes;
         final java.util.List<RecolourApi.Cape> out = new java.util.ArrayList<>();
         if (saved != null) {
@@ -169,8 +190,11 @@ public final class Recolours {
         return items == null ? java.util.Collections.emptyList() : items;
     }
 
-    /** The uploaded cosmetics you may pick (as of the last sync). */
+    /** The uploaded cosmetics you may pick (as of the last sync of this account). */
     public static java.util.List<RecolourApi.Item> availableItems() {
+        if (!picksAreThisAccounts()) {
+            return java.util.Collections.emptyList();
+        }
         final java.util.List<Config.ServerItem> saved = Config.get().serverItemsAvailable;
         final java.util.List<RecolourApi.Item> out = new java.util.ArrayList<>();
         if (saved != null) {
@@ -327,14 +351,15 @@ public final class Recolours {
         final Config config = Config.get();
         final long now = System.currentTimeMillis();
         if (wasActive || !config.enabled || !config.recolours || !config.termsNoticeSeen
-                || now - lastPicksRefresh < PICKS_REFRESH_MS) {
+                || now - lastPicksRefresh < PICKS_REFRESH_MS && picksAreThisAccounts()) {
             return;
         }
         lastPicksRefresh = now;
         WORKER.execute(() -> {
             try {
                 final long at = System.currentTimeMillis();
-                if (token == null || token.expiresAt - TOKEN_REFRESH_MARGIN_MS < at) {
+                if (token == null || token.expiresAt - TOKEN_REFRESH_MARGIN_MS < at || !java.util.Objects.equals(tokenAccount, account())) {
+                    tokenAccount = account();
                     token = RecolourApi.login(Game.get().sessionName());
                     ownDirty = true;
                 }
@@ -393,7 +418,8 @@ public final class Recolours {
             return;
         }
         try {
-            if (token == null || token.expiresAt - TOKEN_REFRESH_MARGIN_MS < now) {
+            if (token == null || token.expiresAt - TOKEN_REFRESH_MARGIN_MS < now || !java.util.Objects.equals(tokenAccount, account())) {
+                tokenAccount = account();
                 token = RecolourApi.login(Game.get().sessionName());
                 // The server keeps what we wear in memory only: a new login (say, after it
                 // restarted) sends everything again.
@@ -461,9 +487,25 @@ public final class Recolours {
         }
     }
 
+    /**
+     * Marks the saved picks as the logged-in account's (the one the sync was for), starting them
+     * empty if they were another's.
+     */
+    private static void claimPicks(Config config) {
+        final String account = tokenAccount;
+        if (account == null || account.equals(config.serverPicksAccount)) {
+            return;
+        }
+        config.serverPicksAccount = account;
+        config.serverCapes = new java.util.ArrayList<>();
+        config.serverItemsAvailable = new java.util.ArrayList<>();
+        Config.save();
+    }
+
     /** Saves the capes the server lets us pick, and drops our pick if it's no longer one of them. */
     private static void updateAvailableCapes(java.util.List<RecolourApi.Cape> available) {
         final Config config = Config.get();
+        claimPicks(config);
         if (available.equals(availableCapes())) {
             return;
         }
@@ -500,6 +542,7 @@ public final class Recolours {
     /** Saves the uploaded cosmetics the server lets us pick, and drops picks that are no longer among them. */
     private static void updateAvailableItems(java.util.List<RecolourApi.Item> available) {
         final Config config = Config.get();
+        claimPicks(config);
         if (!config.extrasMigrated && pickOldExtras(available)) {
             return;
         }

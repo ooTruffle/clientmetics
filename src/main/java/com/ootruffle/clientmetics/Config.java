@@ -85,6 +85,12 @@ public final class Config {
     public java.util.Map<String, String> serverCapeVariants = new java.util.HashMap<>();
     /** The Clientmetics server capes you may pick, as of the last sync (so the wardrobe has them offline). */
     public java.util.List<ServerCape> serverCapes = new java.util.ArrayList<>();
+    /**
+     * The account (UUID) {@link #serverCapes} and {@link #serverItemsAvailable} came from: they
+     * count only while that account is logged in, so switching accounts doesn't offer the last
+     * one's cosmetics.
+     */
+    public String serverPicksAccount;
 
     /** One cape the Clientmetics server lets you pick. */
     public static final class ServerCape {

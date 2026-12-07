@@ -16,6 +16,7 @@ server/capes/
 server/capes.json
 server/items/
 server/items.json
+server/announced.json
 
 # Deploy settings for server/deploy.mjs (copy the example)
 server/deploy.config.json

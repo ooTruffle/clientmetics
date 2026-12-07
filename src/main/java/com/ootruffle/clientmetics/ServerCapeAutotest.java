@@ -55,6 +55,15 @@ final class ServerCapeAutotest {
                     config.serverCape = "";
                     Clientmetics.LOGGER.info("[autotest] {} server cape(s) available, tab shown: {}",
                             config.serverCapes.size(), WardrobeSource.all().contains(WardrobeSource.CLIENTMETICS));
+                    // Another account's saved capes aren't offered.
+                    final String account = config.serverPicksAccount;
+                    config.serverPicksAccount = "00000000-0000-4000-8000-000000000000";
+                    WardrobeSource.CLIENTMETICS.refresh();
+                    Clientmetics.LOGGER.info("[autotest] another account's capes: cards {}, available {}",
+                            WardrobeSource.CLIENTMETICS.owned().stream().filter(i -> "cape".equals(i.category)).count(),
+                            Recolours.availableCapes().size());
+                    config.serverPicksAccount = account;
+                    WardrobeSource.CLIENTMETICS.refresh();
                     first = WardrobeSource.CLIENTMETICS.owned().stream()
                             .filter(i -> "cape".equals(i.category)).findFirst().orElse(null);
                     Clientmetics.LOGGER.info("[autotest] cape cards: {}", WardrobeSource.CLIENTMETICS.owned().stream()

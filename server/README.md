@@ -4,7 +4,7 @@ Clientmetics users pick a colour for cosmetics they wear (in the wardrobe), and 
 colours of the Clientmetics users around them, so everyone with the mod sees the same colours.
 It's separate from the ClientTag server and doesn't need it.
 
-One file, no dependencies, Node 18 or newer:
+No dependencies, Node 18 or newer (`render.mjs` draws the Discord pictures):
 
 ```bash
 node server.mjs
@@ -24,6 +24,10 @@ node server.mjs
 | `ITEMS_FILE` | `items.json` next to `server.mjs` | Their settings, who may use them, and what each player picked. |
 | `ADMIN_PASSWORD` | (unset) | Turns on the `/admin` page (behind the browser's password prompt) and the endpoints behind it (also used by `upload-cape.mjs`). Without it everything can still be set by hand in the JSON files. |
 | `EXTRAS_FILE` | `extras.json` next to `server.mjs` | Who could wear the bell collar and the ArkoSharks before they became items; read once (see [Clientmetics cosmetics](#clientmetics-cosmetics)). |
+| `DISCORD_WEBHOOK_URL` | (unset) | Posts each new cape and cosmetic to a Discord channel (see [Discord announcements](#discord-announcements)). |
+| `DISCORD_SKIN` | `ootruffle` | The Minecraft account whose skin the posts show the cosmetic on. |
+| `DISCORD_DELAY_SECONDS` | `60` | How long a new cosmetic must be on before it's posted. |
+| `ANNOUNCED_FILE` | `announced.json` next to `server.mjs` | What has been posted (and what was already here when posting began). |
 
 Tokens and who's online are kept in memory; a restart just means everyone logs in again on
 their next sync.
@@ -202,6 +206,38 @@ settings in `items.json`:
 server writes both. All are read again within 30 seconds of a change. Players need a mod version
 with this feature to see or pick them.
 
+## Discord announcements
+
+Set `DISCORD_WEBHOOK_URL` to a channel's webhook (Discord: channel settings > Integrations >
+Webhooks > New Webhook > Copy Webhook URL) and the server posts every new cape, cape variant and
+cosmetic there: its name, type, slot and who can wear it ("Anyone with Clientmetics" or how many
+allowed players, never their names), with a picture of `DISCORD_SKIN`'s player wearing it from the
+front and the back. The picture is drawn on the server (`render.mjs`, no dependencies) the way the
+mod places it: capes, elytras, Blockbench and OBJ models. The bell collar and ArkoShark Plush are
+drawn by the mod's own code, so their posts show the player and the texture instead.
+
+If `DISCORD_SKIN`'s player uses the Feminine (Female) Gender Mod with cloud sync on, the picture has
+their breasts too, as that mod draws them at rest: size, offsets and cleavage come from its public
+cloud (`wfgm.celestialfault.dev`), looked up by UUID and kept 10 minutes. No cloud profile, a
+male profile, or the cloud not answering just means a picture without them.
+
+- A cosmetic is posted once it has been on (enabled, with its files; a variant's main cape on too)
+  for `DISCORD_DELAY_SECONDS`, so there's a minute to finish setting it up, or turn it off, first.
+  Something turned on later for the first time counts as new.
+- Each is posted once, whatever changes after; `announced.json` lists them. The first start with a
+  webhook writes everything already there into it, so turning this on doesn't post the old ones.
+  Take an id out of it (`cape:<id>` or `item:<id>`) to post that one again.
+- Added by hand (files and JSON) works too: it's noticed on the next reload, within 30 seconds.
+- A failed post is tried again 10 minutes later.
+- On the admin page, **Discord render** shows a cosmetic's picture, and **Post to Discord** (with a
+  webhook set) posts it again now.
+- With a webhook set, the top of the admin page has **Test Discord** (posts a test message with the
+  player on their own, to check the webhook) and **Post all to Discord** (posts every cape and
+  cosmetic that's on now, posted before or not, one after another).
+
+The webhook URL is a password for that channel: set it like `ADMIN_PASSWORD`, in pm2's
+environment, not in a file deploys send.
+
 ## Deploying updates
 
 `deploy.mjs` pushes this folder to the server machine and restarts it with pm2:
@@ -218,7 +254,7 @@ name, and the `port` for the health check. SSH should log in with a key, not a p
 - Only files that changed since the last deploy are sent (`--all` sends everything). Files
   deleted here are deleted there, but only ones a deploy put there.
 - The server's data is never touched: `colours.json`, `extras.json`, `grants.json`, `capes.json`,
-  `capes/`, `items.json` and `items/`.
+  `capes/`, `items.json`, `items/` and `announced.json`.
 - pm2 keeps the environment it already has (`ADMIN_PASSWORD` and so on). If there's no process
   by that name yet, it's started without any; set them and `pm2 save` on the server.
 - If the server doesn't answer `/health` within 15 seconds, the replaced files are put back
@@ -259,6 +295,10 @@ The mod uses `https://clientmetics.fluffykiwi.net` (`RecolourApi.DEFAULT_URL`); 
 | `POST /admin/items/delete` (Basic or Bearer) | `{ id }` | same as `GET /admin/items` |
 | `POST /admin/resolve` (Basic or Bearer) | `{ player: name \| uuid }` | `{ uuid, name }`, from Mojang |
 | `POST /admin/skin` (Basic or Bearer) | `{ player: name \| uuid }` | `{ name, slim, png: base64 \| null }`, their skin from Mojang (null: the default), kept 10 minutes |
+| `GET /admin/render?kind=cape\|item&id=<id>` (Basic or Bearer) | | the PNG a Discord post of it has |
+| `POST /admin/announce` (Basic or Bearer) | `{ kind: "cape" \| "item", id }` | `{ ok: true }` once it's posted to Discord (again, if it was before) |
+| `POST /admin/discord/test` (Basic or Bearer) | `{}` | `{ ok: true }` once a test message is posted |
+| `POST /admin/discord/post-all` (Basic or Bearer) | `{}` | `{ queued: n }`: every cape and cosmetic that's on, being posted one after another |
 
 The sync takes `cape: id | null`, your pick, sent with your colours (ignored unless you may use
 it). Its response also has `capes: { uuid: cape }` for the players looked up, `cape` (yours, or

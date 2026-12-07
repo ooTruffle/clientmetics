@@ -122,6 +122,8 @@
       <h1>Clientmetics Admin</h1>
       <span class="muted">The capes and other cosmetics players can pick in the wardrobe's Clientmetics tab.</span>
       <div class="right">
+        <button id="discordTest" hidden title="Posts a test message (ootruffle on their own) to the Discord channel">Test Discord</button>
+        <button id="discordAll" hidden title="Posts every cape and cosmetic that's on now to the Discord channel, even ones posted before">Post all to Discord</button>
         <button id="refresh">Refresh</button>
       </div>
     </header>
@@ -273,6 +275,30 @@ async function api(method, path, body) {
 $("refresh").addEventListener("click", () => load().then(() => toast("Refreshed")).catch((e) => toast(e.message, true)));
 $("filter").addEventListener("input", render);
 
+// Runs a Discord button's request with the button off meanwhile.
+async function discordAction(button, run) {
+  button.disabled = true;
+  try {
+    toast(await run());
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+$("discordTest").addEventListener("click", () => discordAction($("discordTest"), async () => {
+  await api("POST", "/admin/discord/test", {});
+  return "Test posted to Discord";
+}));
+$("discordAll").addEventListener("click", () => {
+  const count = state.capes.filter((c) => c.enabled).length + itemState.items.filter((i) => i.enabled && !i.missing.length).length;
+  if (!confirm(`Post every cape and cosmetic that's on (about ${count}) to Discord now, even ones posted before?`)) return;
+  discordAction($("discordAll"), async () => {
+    const { queued } = await api("POST", "/admin/discord/post-all", {});
+    return `Posting ${queued} to Discord (one after another, so it takes a little while)`;
+  });
+});
+
 async function load() {
   const [capes, itemList] = await Promise.all([api("GET", "/admin/capes"), api("GET", "/admin/items")]);
   apply(capes);
@@ -281,6 +307,7 @@ async function load() {
 
 function apply(data) {
   state = data;
+  $("discordTest").hidden = $("discordAll").hidden = !data.discord;
   $("statCapes").textContent = data.capes.length;
   $("statWearing").textContent = data.players;
   $("statOnline").textContent = data.online;
@@ -795,6 +822,27 @@ function swatchControl(cape, src, label = "Icon") {
       : el("span", {}, " (auto)"));
 }
 
+// "Discord render" (the picture a Discord post would have, in a new tab) and, with a webhook set on
+// the server, "Post to Discord" (posts it now, even if it was posted before).
+function discordButtons(kind, thing) {
+  const url = `/admin/render?kind=${kind}&id=${encodeURIComponent(thing.id)}`;
+  const enabled = (kind === "cape" ? state : itemState).discord;
+  return [
+    el("button", { title: "The picture its Discord post has: drawn on ootruffle (or DISCORD_SKIN)", onclick: () => window.open(url, "_blank", "noopener") }, "Discord render"),
+    enabled ? el("button", {
+      title: "New cosmetics are posted on their own a minute after they're on; this posts it again now",
+      onclick: (e) => {
+        if (!confirm(`Post ${thing.name} to Discord now?`)) return;
+        e.target.disabled = true;
+        api("POST", "/admin/announce", { kind, id: thing.id })
+          .then(() => toast(`Posted ${thing.name} to Discord`))
+          .catch((err) => toast(err.message, true))
+          .finally(() => (e.target.disabled = false));
+      },
+    }, "Post to Discord") : null,
+  ];
+}
+
 function deleteButton(cape, warning) {
   return el("button", {
     class: "danger",
@@ -831,6 +879,7 @@ function variantCard(cape) {
         el("label", { class: "switch", title: "Off hides this variant only" }, on, "Enabled"),
         swatchControl(cape, src),
         el("button", { onclick: () => loaded && openCape3d(cape.name, src, loaded, cape.frames, cape.fps) }, "Preview on a player"),
+        ...discordButtons("cape", cape),
         ...replacePng(cape),
         el("button", { title: "Takes it out of this group, with the same players allowed",
           onclick: () => {
@@ -887,6 +936,7 @@ function capeCard(cape) {
       el("div", { class: "head" },
         el("h2", {}, cape.name), el("span", { class: "id" }, cape.id),
         el("span", { class: "grow" },
+          ...discordButtons("cape", cape),
           ...replacePng(cape),
           deleteButton(cape, variants.length
             ? `It comes off everyone wearing it, and its ${variants.length} variant(s) become capes of their own.`
@@ -1200,6 +1250,7 @@ function itemCard(item) {
         el("h2", {}, item.name), el("span", { class: "id" }, item.id),
         el("span", { class: "grow" },
           replace,
+          ...(item.missing.length ? [] : discordButtons("item", item)),
           el("button", { onclick: () => replace.click(), title: "Choose one or more of its files to replace" }, "Replace files"),
           item.files.animation ? el("button", {
             onclick: () => confirm(`Take the animation off ${item.name}?`) && saveItem(item, { files: { animation: null } }, "Animation removed"),

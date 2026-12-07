@@ -31,7 +31,7 @@
 //   GET  /v1/assets/<name>   -> one of them (public; the mod caches them by hash)
 //   GET  /admin             -> the admin page (admin.html), behind the browser's password prompt
 //   GET  /admin/capes, POST /admin/capes, /admin/capes/delete, POST /admin/resolve, /admin/skin,
-//        GET|POST /admin/items, POST /admin/items/delete
+//        GET|POST /admin/items, POST /admin/items/delete, GET /admin/render, POST /admin/announce
 //        (HTTP Basic auth with password = ADMIN_PASSWORD, or Authorization: Bearer <ADMIN_PASSWORD>
 //        for upload-cape.mjs) - what the page uses
 //
@@ -67,6 +67,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
+import { decodePng, encodePng, upscale } from "./render.mjs";
 
 const HOST = process.env.HOST ?? "127.0.0.1";
 const PORT = Number(process.env.PORT ?? 8788);
@@ -115,6 +117,13 @@ const MAX_ITEMS_WORN = ITEM_SLOTS.length;
 // Turns on the /admin cape manager page and the endpoints behind it (and upload-cape.mjs).
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 const ADMIN_PAGE = readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+// Posts each new cape and cosmetic to a Discord channel through this webhook, drawn on DISCORD_SKIN's
+// player, once it has been on for DISCORD_DELAY_SECONDS (time to finish setting it up, or take it
+// back). ANNOUNCED_FILE lists what was posted, and what was already here when posting began.
+const DISCORD_WEBHOOK_URL = checkWebhook(process.env.DISCORD_WEBHOOK_URL);
+const DISCORD_SKIN = (process.env.DISCORD_SKIN ?? "ootruffle").trim();
+const DISCORD_DELAY_MS = Math.max(0, Number(process.env.DISCORD_DELAY_SECONDS ?? 60) || 0) * 1000;
+const ANNOUNCED_FILE = process.env.ANNOUNCED_FILE ?? fileURLToPath(new URL("./announced.json", import.meta.url));
 
 const TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const PRESENCE_TTL_MS = 90 * 1000; // clients sync every 30 s
@@ -1065,7 +1074,9 @@ function adminList() {
       ...checkCape(cape.bytes),
     };
   });
-  return [200, { capes: list, players: capeOwners.size, online: [...presence.values()].filter((t) => t > Date.now()).length }];
+  return [200, {
+    capes: list, players: capeOwners.size, online: [...presence.values()].filter((t) => t > Date.now()).length, discord: !!DISCORD_WEBHOOK_URL,
+  }];
 }
 
 // Creates a cape (png required) or changes one (png optional); the other fields are its settings.
@@ -1168,6 +1179,7 @@ function adminItems() {
     }])),
     slots: ITEM_SLOTS,
     players: itemOwners.size,
+    discord: !!DISCORD_WEBHOOK_URL,
   }];
 }
 
@@ -1356,6 +1368,373 @@ async function adminSkin(body) {
   return result;
 }
 
+// ---- Discord announcements ----
+
+// The webhook URL if it looks like a Discord one, else "" (and says why).
+function checkWebhook(raw) {
+  const value = (raw ?? "").trim();
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && /^((canary|ptb)\.)?discord(app)?\.com$/.test(url.hostname)
+        && /^\/api(\/v\d+)?\/webhooks\/\d+\/[\w-]+$/.test(url.pathname)) {
+      return url.href;
+    }
+  } catch {
+    // Reported below.
+  }
+  console.error("DISCORD_WEBHOOK_URL isn't a Discord webhook URL (https://discord.com/api/webhooks/<id>/<token>): not announcing");
+  return "";
+}
+
+// "cape:<id>" and "item:<id>" of what's been posted (or was here before posting began); null when
+// not announcing (no webhook, or ANNOUNCED_FILE is unreadable).
+let announced = null;
+// key -> when it was first seen on and not yet posted (it waits DISCORD_DELAY_MS).
+const announceSeen = new Map();
+// key -> when to try again after a failed post.
+const announceRetry = new Map();
+let announceQueue = Promise.resolve();
+const SLOT_NAMES = { left_shoulder: "Left shoulder / pet", right_shoulder: "Right shoulder / pet" };
+
+function loadAnnounced() {
+  if (!DISCORD_WEBHOOK_URL) return;
+  try {
+    const data = JSON.parse(readFileSync(ANNOUNCED_FILE, "utf8"));
+    announced = new Set((Array.isArray(data?.announced) ? data.announced : []).filter((key) => typeof key === "string"));
+  } catch (e) {
+    if (e.code !== "ENOENT") {
+      console.error(`Couldn't read ${ANNOUNCED_FILE}, so not announcing (fix or delete it):`, e.message);
+      return;
+    }
+    // Posting starts now: what's already here isn't new.
+    announced = new Set([...[...capes.keys()].map((id) => `cape:${id}`), ...[...itemSettings.keys()].map((id) => `item:${id}`)]);
+    saveAnnounced();
+    console.log(`Discord: announcing new cosmetics from now on (${announced.size} already here won't be)`);
+  }
+}
+
+function saveAnnounced() {
+  try {
+    writeFileSync(`${ANNOUNCED_FILE}.tmp`, `${JSON.stringify({ announced: [...announced].sort() }, null, 2)}\n`);
+    renameSync(`${ANNOUNCED_FILE}.tmp`, ANNOUNCED_FILE);
+  } catch (e) {
+    console.error(`Couldn't write ${ANNOUNCED_FILE}:`, e.message);
+  }
+}
+
+// Every cape and item players could get now: on (a variant: and its main cape), with its files.
+function announceable() {
+  const out = [];
+  for (const id of capes.keys()) {
+    if (settingsOf(id).enabled && settingsOf(mainOf(id) ?? id).enabled) out.push(`cape:${id}`);
+  }
+  for (const [id, settings] of itemSettings) if (settings.enabled && itemComplete(id)) out.push(`item:${id}`);
+  return out;
+}
+
+// Posts what has newly been on for DISCORD_DELAY_MS. Run every 15 s and after each admin change.
+function checkAnnouncements() {
+  if (!announced) return;
+  const now = Date.now();
+  const ready = new Set(announceable());
+  // Turned off or deleted while waiting: the wait starts again if it comes back.
+  for (const key of announceSeen.keys()) if (!ready.has(key)) announceSeen.delete(key);
+  for (const key of ready) {
+    if (announced.has(key) || (announceRetry.get(key) ?? 0) > now) continue;
+    if (!announceSeen.has(key)) announceSeen.set(key, now);
+    if (now - announceSeen.get(key) < DISCORD_DELAY_MS) continue;
+    announceSeen.delete(key);
+    announced.add(key);
+    saveAnnounced();
+    const [kind, id] = key.split(":");
+    announce(kind, id).catch((e) => {
+      console.error(`Discord: couldn't announce ${kind} ${id} (trying again in 10 minutes):`, e.message);
+      announced.delete(key);
+      saveAnnounced();
+      announceRetry.set(key, Date.now() + 10 * 60_000);
+    });
+  }
+}
+
+// One post at a time, so Discord's rate limit is easy to keep to.
+function announce(kind, id) {
+  const run = announceQueue.then(() => postAnnouncement(kind, id));
+  announceQueue = run.catch(() => {});
+  return run;
+}
+
+// Draws a cosmetic on a player in a worker thread: a PNG Buffer.
+function renderInWorker(cosmetic, skin) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./render.mjs", import.meta.url), {
+      workerData: { render: { cosmetic, skin } },
+      resourceLimits: { maxOldGenerationSizeMb: 512 },
+    });
+    const timer = setTimeout(() => {
+      worker.terminate();
+      reject(new Error("rendering took over 30 seconds"));
+    }, 30_000);
+    worker.once("message", (message) => {
+      clearTimeout(timer);
+      worker.terminate();
+      if (message.error) reject(new Error(message.error));
+      else resolve(Buffer.from(message.png));
+    });
+    worker.once("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    worker.once("exit", () => {
+      clearTimeout(timer);
+      reject(new Error("the renderer stopped")); // Nothing if it already answered.
+    });
+  });
+}
+
+// A texture blown up (pixels kept sharp) to about 256 across, for an embed's thumbnail.
+function thumbnail(bytes) {
+  try {
+    const image = decodePng(bytes);
+    const factor = Math.max(1, Math.min(16, Math.floor(256 / Math.max(image.width, image.height))));
+    const big = upscale(image, factor);
+    return encodePng(big.width, big.height, big.data);
+  } catch {
+    return null;
+  }
+}
+
+// uuid -> { at, breasts }: Feminine Gender Mod settings from its cloud sync, kept 10 minutes.
+const genderCache = new Map();
+const GENDER_CLOUD = "https://wfgm.celestialfault.dev/v2/player/";
+
+// This player's breasts for the pictures, from the Feminine (Female) Gender Mod's public cloud sync:
+// { size, offset, cleavage, uniboob, bounce }, or null (no profile there, a gender without, or the
+// cloud can't be reached). Defaults as the mod's.
+async function genderSettings(uuid) {
+  const cached = genderCache.get(uuid);
+  if (cached && Date.now() - cached.at < SKIN_CACHE_MS) return cached.breasts;
+  let breasts = null;
+  try {
+    const response = await fetch(GENDER_CLOUD + uuid, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+    if (response.ok) {
+      const profile = await response.json();
+      const b = profile?.breasts ?? {};
+      const num = (value, min, max, fallback) => (Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback);
+      const offset = Array.isArray(b.offset) ? b.offset : [];
+      if (profile?.gender === "female" || profile?.gender === "other") {
+        breasts = {
+          size: num(b.size, 0, 1.5, 0.6),
+          offset: [0, 1, 2].map((i) => num(offset[i], -1, 1, 0)),
+          cleavage: num(b.cleavage, 0, 0.1, 0),
+          uniboob: b.physics?.uniboob === true,
+          bounce: b.physics?.enabled !== false,
+        };
+      }
+    } else if (response.status !== 404) {
+      console.error(`Discord: the Feminine Gender Mod cloud answered HTTP ${response.status} for ${uuid}`);
+    }
+  } catch (e) {
+    console.error("Discord: couldn't reach the Feminine Gender Mod cloud:", e.message);
+  }
+  if (genderCache.size > 200) genderCache.clear();
+  genderCache.set(uuid, { at: Date.now(), breasts });
+  return breasts;
+}
+
+// DISCORD_SKIN's skin for the pictures: { skin: { png, slim, breasts } | null, skinName }.
+async function discordSkin() {
+  if (DISCORD_SKIN) {
+    try {
+      const [status, data] = await adminSkin({ player: DISCORD_SKIN });
+      if (status === 200) {
+        const [found, player] = await adminResolve({ player: DISCORD_SKIN });
+        const breasts = found === 200 ? await genderSettings(player.uuid) : null;
+        return { skin: { png: data.png ? Buffer.from(data.png, "base64") : null, slim: data.slim, breasts }, skinName: data.name ?? DISCORD_SKIN };
+      }
+      console.error(`Discord: couldn't get ${DISCORD_SKIN}'s skin (drawing a plain one): ${data.error}`);
+    } catch (e) {
+      console.error(`Discord: couldn't get ${DISCORD_SKIN}'s skin (drawing a plain one):`, e.message);
+    }
+  }
+  return { skin: null, skinName: null };
+}
+
+const discordFooter = (skinName) => ({ text: skinName ? `Clientmetics · shown on ${skinName}` : "Clientmetics" });
+
+// The post for a cape or item: { embed, render (PNG), thumb (PNG or null) }.
+async function announcement(kind, id) {
+  const { skin, skinName } = await discordSkin();
+  const fields = [];
+  let title, cosmetic, thumb = null, access;
+  if (kind === "cape") {
+    const cape = capes.get(id);
+    if (!cape) throw new Error(`no cape ${id}`);
+    const settings = settingsOf(id);
+    const main = mainOf(id);
+    access = settingsOf(main ?? id);
+    const { frames } = checkCape(cape.bytes);
+    title = main ? `New cape variant: ${settings.name}` : `New cape: ${settings.name}`;
+    fields.push({ name: "Type", value: frames > 1 ? `Animated cape (${frames} frames)` : "Cape", inline: true });
+    if (main) fields.push({ name: "Variant of", value: settingsOf(main).name, inline: true });
+    if (recolourable(id)) fields.push({ name: "Recolourable", value: "Pick its colours in the wardrobe", inline: true });
+    cosmetic = { kind: "cape", png: cape.bytes, frames };
+  } else if (kind === "item") {
+    const settings = itemSettings.get(id);
+    const item = items.get(id);
+    if (!settings || !item || !itemComplete(id)) throw new Error(`no complete item ${id}`);
+    access = settings;
+    title = `New cosmetic: ${settings.name}`;
+    const slot = SLOT_NAMES[settings.slot] ?? settings.slot[0].toUpperCase() + settings.slot.slice(1);
+    fields.push({ name: "Type", value: ITEM_TYPES[settings.type].label, inline: true }, { name: "Slot", value: slot, inline: true });
+    const files = item.files;
+    if (settings.type === "geo") cosmetic = { kind: "geo", model: files.model.bytes.toString("utf8"), texture: files.texture.bytes };
+    else if (settings.type === "obj") {
+      cosmetic = {
+        kind: "obj", model: files.model.bytes.toString("utf8"), texture: files.texture.bytes,
+        item: { attach: settings.attach, offset: settings.offset, rotation: settings.rotation, scale: settings.scale },
+      };
+    } else if (settings.type === "elytra") cosmetic = { kind: "elytra", texture: files.texture.bytes };
+    else {
+      // The collar and the plush are drawn by the mod's own code: show their texture instead.
+      cosmetic = { kind: "none" };
+      thumb = thumbnail((files.texture ?? files.bell).bytes);
+    }
+  } else {
+    throw new Error(`unknown kind ${kind}`);
+  }
+  fields.push({
+    name: "Who can wear it",
+    value: access.anyone ? "Anyone with Clientmetics" : `${access.allowed.size} player${access.allowed.size === 1 ? "" : "s"}`,
+    inline: true,
+  });
+  let render;
+  try {
+    render = await renderInWorker(cosmetic, skin);
+  } catch (e) {
+    console.error(`Discord: couldn't draw ${kind} ${id} (posting the player alone):`, e.message);
+    render = await renderInWorker({ kind: "none" }, skin);
+    thumb ??= cosmetic.texture ? thumbnail(cosmetic.texture) : null;
+  }
+  const embed = {
+    title,
+    color: 0x9b5cf6,
+    fields,
+    image: { url: "attachment://render.png" },
+    ...(thumb ? { thumbnail: { url: "attachment://texture.png" } } : {}),
+    footer: discordFooter(skinName),
+    timestamp: new Date().toISOString(),
+  };
+  return { embed, render, thumb };
+}
+
+async function postAnnouncement(kind, id) {
+  await sendToDiscord(await announcement(kind, id));
+  console.log(`Discord: announced ${kind} ${id}`);
+}
+
+// Posts one embed with its picture (render.png) and, if any, thumbnail (texture.png).
+async function sendToDiscord({ embed, render, thumb }) {
+  const form = new FormData();
+  form.append("payload_json", JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }));
+  form.append("files[0]", new Blob([render], { type: "image/png" }), "render.png");
+  if (thumb) form.append("files[1]", new Blob([thumb], { type: "image/png" }), "texture.png");
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(DISCORD_WEBHOOK_URL, { method: "POST", body: form, signal: AbortSignal.timeout(30_000) });
+    if (response.status === 429 && attempt < 3) {
+      const wait = Number((await response.json().catch(() => ({}))).retry_after) || 2;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(60, wait) * 1000 + 250));
+      continue;
+    }
+    if (!response.ok) throw new Error(`Discord answered HTTP ${response.status}: ${(await response.text().catch(() => "")).slice(0, 200)}`);
+    return;
+  }
+}
+
+// The admin page's "Test Discord": a post of the player alone, to check the webhook works.
+async function adminDiscordTest() {
+  if (!DISCORD_WEBHOOK_URL) return [400, { error: "set DISCORD_WEBHOOK_URL on the server first" }];
+  const post = async () => {
+    const { skin, skinName } = await discordSkin();
+    const render = await renderInWorker({ kind: "none" }, skin);
+    await sendToDiscord({
+      embed: {
+        title: "Clientmetics webhook test",
+        description: "This channel gets a post for each new cape and cosmetic.",
+        color: 0x9b5cf6,
+        image: { url: "attachment://render.png" },
+        footer: discordFooter(skinName),
+        timestamp: new Date().toISOString(),
+      },
+      render,
+      thumb: null,
+    });
+  };
+  const run = announceQueue.then(post);
+  announceQueue = run.catch(() => {});
+  try {
+    await run;
+  } catch (e) {
+    return [502, { error: e.message }];
+  }
+  console.log("Discord: posted a test");
+  return [200, { ok: true }];
+}
+
+// The admin page's "Post all to Discord": posts every cape and cosmetic that's on now, posted
+// before or not (one after another, in the background). Answers how many are on their way.
+function adminDiscordPostAll() {
+  if (!DISCORD_WEBHOOK_URL) return [400, { error: "set DISCORD_WEBHOOK_URL on the server first" }];
+  // Capes first (each main cape before its variants), then items, by id.
+  const keys = announceable().sort((a, b) => {
+    const rank = (key) => {
+      const [kind, id] = key.split(":");
+      return kind === "cape" ? `0:${mainOf(id) ?? id}:${mainOf(id) ? 1 : 0}:${id}` : `1:${id}`;
+    };
+    return rank(a).localeCompare(rank(b));
+  });
+  for (const key of keys) {
+    const [kind, id] = key.split(":");
+    announceSeen.delete(key);
+    announce(kind, id).catch((e) => console.error(`Discord: couldn't post ${kind} ${id}:`, e.message));
+  }
+  if (announced) {
+    for (const key of keys) announced.add(key);
+    saveAnnounced();
+  }
+  console.log(`Discord: posting all ${keys.length} cosmetic(s) that are on`);
+  return [200, { queued: keys.length }];
+}
+
+// The admin page's "Post to Discord": posts now, whether or not it was posted before.
+async function adminAnnounce(body) {
+  if (!DISCORD_WEBHOOK_URL) return [400, { error: "set DISCORD_WEBHOOK_URL on the server first" }];
+  const { kind, id } = body;
+  if ((kind !== "cape" && kind !== "item") || typeof id !== "string" || !CAPE_ID_RE.test(id)) return [400, { error: "bad kind or id" }];
+  if (kind === "cape" ? !capes.has(id) : !itemComplete(id)) return [404, { error: `no ${kind} ${id}` }];
+  try {
+    await announce(kind, id);
+  } catch (e) {
+    return [502, { error: e.message }];
+  }
+  if (announced && !announced.has(`${kind}:${id}`)) {
+    announced.add(`${kind}:${id}`);
+    saveAnnounced();
+  }
+  return [200, { ok: true }];
+}
+
+// The picture a post would have, for the admin page: GET /admin/render?kind=cape|item&id=...
+async function adminRender(req, res) {
+  const query = new URL(req.url ?? "/", "http://x").searchParams;
+  const kind = query.get("kind"), id = query.get("id") ?? "";
+  if ((kind !== "cape" && kind !== "item") || !CAPE_ID_RE.test(id)) return send(res, 400, { error: "bad kind or id" });
+  if (kind === "cape" ? !capes.has(id) : !itemComplete(id)) return send(res, 404, { error: `no ${kind} ${id}` });
+  const { render } = await announcement(kind, id);
+  res.writeHead(200, { "Content-Type": "image/png", "Content-Length": render.length, "Cache-Control": "no-store" });
+  return res.end(render);
+}
+
 async function admin(req, res, path, ip) {
   if (!ADMIN_PASSWORD) return send(res, 404, { error: "not found" });
   const auth = adminAuth(req);
@@ -1387,6 +1766,7 @@ async function admin(req, res, path, ip) {
   if (path !== "/admin") await fillNames();
   if (req.method === "GET" && path === "/admin/capes") return send(res, ...adminList());
   if (req.method === "GET" && path === "/admin/items") return send(res, ...adminItems());
+  if (req.method === "GET" && path === "/admin/render") return adminRender(req, res);
   if (req.method !== "POST") return send(res, 404, { error: "not found" });
   let body;
   try {
@@ -1395,10 +1775,17 @@ async function admin(req, res, path, ip) {
     return send(res, 400, { error: "bad body" });
   }
   if (typeof body !== "object" || body === null) return send(res, 400, { error: "bad body" });
-  if (path === "/admin/capes") return send(res, ...adminSave(body));
-  if (path === "/admin/capes/delete") return send(res, ...adminDelete(body));
-  if (path === "/admin/items") return send(res, ...adminSaveItem(body));
-  if (path === "/admin/items/delete") return send(res, ...adminDeleteItem(body));
+  const changed = (result) => {
+    checkAnnouncements(); // Starts the wait for anything new or newly on.
+    return send(res, ...result);
+  };
+  if (path === "/admin/capes") return changed(adminSave(body));
+  if (path === "/admin/capes/delete") return changed(adminDelete(body));
+  if (path === "/admin/items") return changed(adminSaveItem(body));
+  if (path === "/admin/items/delete") return changed(adminDeleteItem(body));
+  if (path === "/admin/announce") return send(res, ...(await adminAnnounce(body)));
+  if (path === "/admin/discord/test") return send(res, ...(await adminDiscordTest()));
+  if (path === "/admin/discord/post-all") return send(res, ...adminDiscordPostAll());
   if (path === "/admin/resolve") return send(res, ...(await adminResolve(body)));
   if (path === "/admin/skin") return send(res, ...(await adminSkin(body)));
   return send(res, 404, { error: "not found" });
@@ -1533,6 +1920,8 @@ setInterval(loadAssets, 30_000).unref();
 loadItems(true);
 migrateExtras();
 setInterval(loadItems, 30_000).unref();
+loadAnnounced();
+setInterval(checkAnnouncements, 15_000).unref();
 
 server.listen(PORT, HOST, () => {
   console.log(`Clientmetics recolour server listening on http://${HOST}:${PORT}`);

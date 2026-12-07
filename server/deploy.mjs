@@ -33,7 +33,7 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const MANIFEST = ".deploy-manifest.json";
 // Never uploaded: the server's data, this script's own files, and clutter.
 const KEEP = [
-  /^colours\.json$/, /^grants\.json$/, /^extras\.json$/, /^capes\.json$/, /^capes\//, /^items\.json$/, /^items\//, /^history\.json$/,
+  /^colours\.json$/, /^grants\.json$/, /^extras\.json$/, /^capes\.json$/, /^capes\//, /^items\.json$/, /^items\//, /^history\.json$/, /^announced\.json$/,
   /^deploy\.mjs$/, /^deploy\.config(\.example)?\.json$/, /^\.deploy-manifest\.json$/, /^\.deploy-backup\//,
   /\.tmp$/, /\.log$/, /(^|\/)node_modules\//, /(^|\/)\.git\//, /(^|\/)\.DS_Store$/, /(^|\/)Thumbs\.db$/,
 ];
