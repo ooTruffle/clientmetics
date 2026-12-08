@@ -3,6 +3,7 @@ package com.ootruffle.clientmetics.cosmetic;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
 import com.ootruffle.clientmetics.asset.DawnCatalog;
+import com.ootruffle.clientmetics.compat.ClientTagCompat;
 import com.ootruffle.clientmetics.net.DawnAuthenticator;
 import com.ootruffle.clientmetics.net.DawnSocket;
 import com.ootruffle.clientmetics.render.CosmeticRenderer;
@@ -28,16 +29,20 @@ import com.ootruffle.clientmetics.platform.Game;
  *     the players to add and remove, in batches.</li>
  *     <li>Snapshots (and later equip changes) replace that player's entry, which the renderer reads.</li>
  * </ol>
- * The connection is kept across world changes (swapping lobbies), so the Mojang session join that
- * signs in to Dawn only happens once per connection.
+ * The connection is kept across world changes (swapping lobbies), and its access token is reused
+ * until it expires, so the Mojang session join that signs in to Dawn happens once per launch at
+ * most. With ClientTag installed, its Dawn connection is used instead of opening a second one.
  */
 public final class DawnCosmeticManager {
 
     private static final int SYNC_INTERVAL_TICKS = 20;
+    private static final int CONNECT_RETRY_TICKS = 40;
     private static final int MAX_BATCH = 100;
     private static final long MIN_BACKOFF_MS = 30_000;
     private static final long MAX_BACKOFF_MS = 300_000;
     private static final long STABLE_CONNECTION_MS = 300_000;
+    /** Re-sign-in this long before the token's own expiry rather than using it until it's refused. */
+    private static final long TOKEN_REFRESH_MARGIN_MS = 60_000;
 
     private static final Map<UUID, DawnCosmeticSnapshot> OUTFITS = new ConcurrentHashMap<>();
     private static final AtomicReference<Set<UUID>> PENDING = new AtomicReference<>();
@@ -50,12 +55,17 @@ public final class DawnCosmeticManager {
     private static final Set<UUID> tracked = ConcurrentHashMap.newKeySet();
 
     // Client thread only.
-    private static boolean wasActive;
+    private static boolean wasWanted;
+    private static boolean wasTracking;
     private static int ticks;
+    private static int connectTicks;
 
     // Worker thread only.
     private static volatile DawnSocket socket;
-    private static volatile String token;
+    /** Whether the current tick is using ClientTag's Dawn session (read by the worker's sync). */
+    private static volatile boolean sharing;
+    /** Kept across world changes and reconnects so signing in again needs no Mojang session join. */
+    private static volatile DawnAuthenticator.Token token;
     private static long connectedAt;
     private static long nextConnectAttempt;
     private static long backoff = MIN_BACKOFF_MS;
@@ -80,7 +90,8 @@ public final class DawnCosmeticManager {
 
     /** The access token the gateway connected with, or null; the wardrobe reuses it. */
     public static String token() {
-        return token;
+        final DawnAuthenticator.Token current = token;
+        return current == null ? null : current.jwt;
     }
 
     public static boolean isConnected() {
@@ -93,17 +104,48 @@ public final class DawnCosmeticManager {
         final Config config = Config.get();
         final boolean inWorld = game.inWorld();
         final boolean multiplayer = inWorld && !game.singleplayer();
-        final boolean active = config.enabled && config.termsNoticeSeen && config.dawnOn() && DawnCatalog.get() != null && inWorld
-                && (multiplayer || config.showOwn);
-        if (active != wasActive) {
-            wasActive = active;
-            ticks = 0;
-            if (!active) {
-                OUTFITS.clear();
+        // Signing in only needs the catalogue and consent, not a world: the session is the
+        // account's, so it can be paid for while a menu is up instead of after joining a server.
+        final boolean wanted = config.enabled && config.termsNoticeSeen && config.dawnOn() && DawnCatalog.get() != null;
+        final boolean tracking = wanted && inWorld && (multiplayer || config.showOwn);
+        // ClientTag only tracks Dawn players on servers, so singleplayer (where "show my own"
+        // can still draw you) keeps this mod's own session.
+        final boolean shared = wanted && (!inWorld || multiplayer) && ClientTagCompat.dawnShared();
+        // Out of a world the gateway is opened early, so its one session join is paid from a menu.
+        final boolean connectable = wanted && (!inWorld || tracking) && !shared;
+        sharing = shared;
+        if (shared && socket != null) {
+            // ClientTag's session has taken over; ours would be a duplicate. Its outfits replace
+            // what we already have, so they're left alone rather than blanked.
+            WORKER.execute(DawnCosmeticManager::closeSocket);
+        }
+        if (wanted != wasWanted) {
+            wasWanted = wanted;
+            connectTicks = 0;
+            if (!wanted) {
+                // Stop whatever it was tracking on ClientTag's session too, if this mod was using it.
+                ClientTagCompat.trackDawnAlso(Collections.emptyList());
                 WORKER.execute(DawnCosmeticManager::disconnect);
             }
         }
-        if (!active || ++ticks < SYNC_INTERVAL_TICKS) {
+        if (connectable && (socket == null || !socket.isOpen()) && ++connectTicks >= CONNECT_RETRY_TICKS) {
+            connectTicks = 0;
+            WORKER.execute(DawnCosmeticManager::connectNow);
+        }
+        // A world change keeps the connection: only who we track is reset.
+        if (tracking != wasTracking) {
+            wasTracking = tracking;
+            ticks = 0;
+            if (!tracking) {
+                OUTFITS.clear();
+                if (shared) {
+                    ClientTagCompat.trackDawnAlso(Collections.emptyList());
+                } else {
+                    WORKER.execute(DawnCosmeticManager::resetTracking);
+                }
+            }
+        }
+        if (!tracking || ++ticks < SYNC_INTERVAL_TICKS) {
             return;
         }
         ticks = 0;
@@ -120,10 +162,41 @@ public final class DawnCosmeticManager {
             }
             visible.add(uuid);
         }
+        if (shared) {
+            // Ask ClientTag's session to track our players too (self included), then read its
+            // results: one Dawn session and one session join for both mods.
+            ClientTagCompat.trackDawnAlso(visible);
+            sharedSync(visible);
+            return;
+        }
         // Coalesce: if the worker is still busy (e.g. signing in), the newest snapshot wins.
         if (PENDING.getAndSet(visible) == null) {
             WORKER.execute(DawnCosmeticManager::sync);
         }
+    }
+
+    /** Copies the outfits ClientTag's Dawn session has for these players, without a second connection. */
+    private static void sharedSync(Set<UUID> visible) {
+        for (UUID uuid : visible) {
+            final Map<String, String> equipped = ClientTagCompat.dawnEquipped(uuid);
+            final DawnCosmeticSnapshot known = OUTFITS.get(uuid);
+            if (equipped == null || equipped.isEmpty()) {
+                if (known != null) {
+                    OUTFITS.remove(uuid);
+                }
+                continue;
+            }
+            if (known != null && known.equipped.equals(equipped)) {
+                continue;
+            }
+            final DawnCosmeticSnapshot snapshot = DawnCosmeticSnapshot.of(uuid, equipped);
+            OUTFITS.put(uuid, snapshot);
+            CosmeticRenderer.preloadDawn(snapshot.equipped.values());
+            if (Config.get().debug) {
+                Clientmetics.LOGGER.info("Dawn outfit for {} (via ClientTag): {}", uuid, equipped);
+            }
+        }
+        OUTFITS.keySet().retainAll(visible);
     }
 
     private static void disconnect() {
@@ -136,9 +209,36 @@ public final class DawnCosmeticManager {
         OUTFITS.clear();
     }
 
+    /** Closes the gateway without dropping its outfits: ClientTag's session is taking over. */
+    private static void closeSocket() {
+        if (socket != null) {
+            socket.close();
+            socket = null;
+            Clientmetics.LOGGER.info("Disconnected from Dawn (ClientTag keeps the session)");
+        }
+        tracked.clear();
+    }
+
+    /** Leaves the players tracked for the world we just left, without dropping the connection. */
+    private static void resetTracking() {
+        if (socket != null && socket.isOpen() && !tracked.isEmpty()) {
+            final List<UUID> all = new ArrayList<>(tracked);
+            for (int i = 0; i < all.size(); i += MAX_BATCH) {
+                socket.track(Collections.<UUID>emptyList(), slice(all, i));
+            }
+        }
+        tracked.clear();
+        OUTFITS.clear();
+    }
+
+    /** Worker task: open the gateway (from the title screen too), without tracking anybody yet. */
+    private static void connectNow() {
+        ensureConnected();
+    }
+
     private static void sync() {
         final Set<UUID> visible = PENDING.getAndSet(null);
-        if (visible == null || !ensureConnected()) {
+        if (visible == null || sharing || !ensureConnected()) {
             return;
         }
         final List<UUID> added = new ArrayList<>();
@@ -208,15 +308,22 @@ public final class DawnCosmeticManager {
             nextConnectAttempt = now + MAX_BACKOFF_MS;
             return false;
         }
+        final DawnAuthenticator.Token kept = token;
+        final boolean reused = kept != null
+                && (kept.expiresAt == 0 || System.currentTimeMillis() < kept.expiresAt - TOKEN_REFRESH_MARGIN_MS);
         try {
-            final String jwt = DawnAuthenticator.fetchToken();
-            token = jwt;
-            socket = DawnSocket.connect(jwt, DawnCosmeticManager::store);
+            final DawnAuthenticator.Token usable = reused ? kept : DawnAuthenticator.fetchToken();
+            socket = DawnSocket.connect(usable.jwt, DawnCosmeticManager::store);
+            token = usable;
             connectedAt = System.currentTimeMillis();
             tracked.clear();
             Clientmetics.LOGGER.info("Connected to Dawn");
             return true;
         } catch (Exception e) {
+            if (reused) {
+                // The token we kept was refused: sign in again next time rather than retrying it.
+                token = null;
+            }
             Clientmetics.LOGGER.warn("Couldn't connect to Dawn ({}), retrying in {}s", e.toString(), backoff / 1000);
             scheduleRetry(now);
             return false;

@@ -8,7 +8,6 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /** Gets a Dawn JWT using the game's existing Microsoft session and Mojang's server-join proof. */
@@ -17,15 +16,32 @@ public final class DawnAuthenticator {
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private DawnAuthenticator() { }
 
-    public static String fetchToken() throws Exception {
+    /**
+     * An access token and when Dawn says it stops working ({@code 0} if it didn't say). Reusing it
+     * avoids a Mojang session join, which is the part of signing in that has to be spaced out.
+     */
+    public static final class Token {
+        public final String jwt;
+        public final long expiresAt;
+
+        Token(String jwt, long expiresAt) {
+            this.jwt = jwt;
+            this.expiresAt = expiresAt;
+        }
+    }
+
+    public static Token fetchToken() throws Exception {
         String name = com.ootruffle.clientmetics.platform.Game.get().sessionName();
         String serverId = get("/minecraft/server-id").get("token").getAsString();
         SessionJoins.join(serverId);
         String path = "/minecraft/has-joined/" + URLEncoder.encode(name, "UTF-8").replace("+", "%20")
                 + "?token=" + URLEncoder.encode(serverId, "UTF-8").replace("+", "%20");
-        String jwt = get(path).get("token").getAsString();
+        JsonObject joined = get(path);
+        String jwt = joined.get("token").getAsString();
         if (jwt == null || jwt.isEmpty()) throw new IOException("Dawn returned no access token");
-        return jwt;
+        long expiresIn = joined.has("expiresIn") && joined.get("expiresIn").isJsonPrimitive()
+                ? joined.get("expiresIn").getAsLong() : 0;
+        return new Token(jwt, expiresIn > 0 ? System.currentTimeMillis() + expiresIn * 1000 : 0);
     }
 
     private static JsonObject get(String path) throws Exception {

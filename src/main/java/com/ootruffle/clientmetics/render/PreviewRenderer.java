@@ -385,7 +385,13 @@ public final class PreviewRenderer {
             final RenderManager rm = Minecraft.getMinecraft().getRenderManager();
             rm.setPlayerViewY(180);
             rm.setRenderShadow(false);
-            rm.renderEntityWithPosYaw(entity, 0, 0, 0, 0, 1);
+            // Argentum's instanced entity renderer draws previews wrong; leave them to vanilla.
+            final Object argentum = com.ootruffle.clientmetics.compat.ArgentumCompat.beginDisplay();
+            try {
+                rm.renderEntityWithPosYaw(entity, 0, 0, 0, 0, 1);
+            } finally {
+                com.ootruffle.clientmetics.compat.ArgentumCompat.endDisplay(argentum);
+            }
             rm.setRenderShadow(true);
             GlStateManager.popMatrix();
         } finally {

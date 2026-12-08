@@ -96,6 +96,9 @@ public final class Updater {
     private static final boolean TEST = FabricLoader.getInstance().isDevelopmentEnvironment()
             && "updater".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
 
+    /** ModUpdateChecker handles updates for every mod, so the built-in check stays off when it's installed. */
+    private static final boolean MOD_UPDATE_CHECKER = FabricLoader.getInstance().isModLoaded("modupdatechecker");
+
     private Updater() {}
 
     /** The running jar, if the mod was loaded from a plain jar file in a folder. */
@@ -150,6 +153,14 @@ public final class Updater {
     /** Called every client tick. */
     public static void onClientTick() {
         if (!Consent.accepted() || !Config.get().checkForUpdates) {
+            return;
+        }
+        if (MOD_UPDATE_CHECKER && !TEST) {
+            if (!checked) {
+                checked = true;
+                status = "Handled by ModUpdateChecker";
+                Clientmetics.LOGGER.info("ModUpdateChecker is installed; leaving Clientmetics updates to it");
+            }
             return;
         }
         if (!checked) {

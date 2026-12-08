@@ -69,10 +69,11 @@ public final class RecolourApi {
      * {@code recolourable}: players may pick its colours, synced under {@link #colourKey(int)}.
      * {@code mask}: the SHA-256 of its recolour mask (each colour in it a section), or null to
      * recolour the whole cape as one. {@code swatch}: the colour (RGB) of its icon on a wardrobe card
-     * with variants, or -1 for the average of its outside.
+     * with variants, or -1 for the average of its outside. {@code smooth}: drawn with linear
+     * filtering (blended between pixels) instead of sharp pixels, for soft or glowing art.
      */
     public record Cape(String id, String name, String hash, int fps, String variantOf, boolean recolourable, String mask,
-                       int swatch) {
+                       int swatch, boolean smooth) {
         /** The RGB of a {@code #rrggbb} icon colour, or -1. */
         public static int swatchOf(String text) {
             return text != null && text.matches("#[0-9a-fA-F]{6}") ? Integer.parseInt(text.substring(1), 16) : -1;
@@ -292,11 +293,13 @@ public final class RecolourApi {
         final JsonElement recolourable = cape.get("recolourable");
         final JsonElement mask = cape.get("mask");
         final JsonElement swatch = cape.get("swatch");
+        final JsonElement smooth = cape.get("smooth");
         return new Cape(idText, nameText.length() > 48 ? nameText.substring(0, 48) : nameText, hashText,
                 Math.max(1, Math.min(60, rate)), main,
                 recolourable != null && recolourable.isJsonPrimitive() && recolourable.getAsBoolean(),
                 mask != null && mask.isJsonPrimitive() && mask.getAsString().matches("[0-9a-f]{64}") ? mask.getAsString() : null,
-                swatch != null && swatch.isJsonPrimitive() ? Cape.swatchOf(swatch.getAsString()) : -1);
+                swatch != null && swatch.isJsonPrimitive() ? Cape.swatchOf(swatch.getAsString()) : -1,
+                smooth != null && smooth.isJsonPrimitive() && smooth.getAsBoolean());
     }
 
     private static final java.util.Set<String> ITEM_TYPES = java.util.Set.of("geo", "obj", "elytra", "collar", "plush");

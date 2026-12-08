@@ -6,6 +6,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +22,8 @@ import net.minecraft.client.gui.GuiScreen;
  *     the same way ClientTag hides their Lunar icon.</li>
  *     <li>Mojang session joins go through ClientTag's queue, so the two mods don't trip
  *     Mojang's per-account rate limit by logging in at the same moment.</li>
+ *     <li>Dawn outfits come from ClientTag's Dawn session, so both mods make one Dawn sign-in
+ *     and hold one Dawn connection.</li>
  * </ul>
  * Any lookup that fails (an older or newer ClientTag) turns that piece off and logs once.
  */
@@ -38,6 +41,9 @@ public final class ClientTagCompat {
     private static volatile MethodHandle badlionInvalidate;
     private static volatile MethodHandle badlionOutfits;
     private static volatile MethodHandle essentialEquipped;
+    private static volatile MethodHandle dawnShares;
+    private static volatile MethodHandle dawnEquipped;
+    private static volatile MethodHandle dawnTrackAlso;
     private static boolean present;
 
     private ClientTagCompat() {}
@@ -112,6 +118,17 @@ public final class ClientTagCompat {
             Clientmetics.LOGGER.info("ClientTag Essential outfits are shared");
         } catch (Throwable t) {
             essentialEquipped = null;
+        }
+        // ClientTag's Dawn session is already signed in and receives every tracked player's
+        // outfit, so reuse it instead of opening a second Dawn connection (and session join).
+        try {
+            final Class<?> dawn = Class.forName("com.ootruffle.clienttag.DawnTagManager");
+            dawnShares = lookup.findStatic(dawn, "sharesSession", MethodType.methodType(boolean.class));
+            dawnEquipped = lookup.findStatic(dawn, "equipped", MethodType.methodType(Map.class, UUID.class));
+            dawnTrackAlso = lookup.findStatic(dawn, "trackAlso", MethodType.methodType(void.class, Collection.class));
+            Clientmetics.LOGGER.info("ClientTag Dawn outfits are shared");
+        } catch (Throwable t) {
+            forgetDawn();
         }
         Clientmetics.LOGGER.info("ClientTag detected; sharing its Lunar user list and login queue");
     }
@@ -247,6 +264,61 @@ public final class ClientTagCompat {
             essentialEquipped = null;
             return null;
         }
+    }
+
+    /**
+     * Whether ClientTag keeps a Dawn session up, so this mod can leave Dawn to it rather than
+     * signing in a second time. False when ClientTag isn't installed (or is too old to share),
+     * or when Dawn is turned off in its settings.
+     */
+    public static boolean dawnShared() {
+        final MethodHandle shares = dawnShares;
+        if (shares == null || dawnEquipped == null) {
+            return false;
+        }
+        try {
+            return (boolean) shares.invoke();
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("ClientTag's Dawn sharing isn't readable, using our own: {}", t.toString());
+            forgetDawn();
+            return false;
+        }
+    }
+
+    /** Asks ClientTag's Dawn session to track these players too, so one session covers both mods. Client thread. */
+    public static void trackDawnAlso(Collection<UUID> players) {
+        final MethodHandle track = dawnTrackAlso;
+        if (track == null) {
+            return;
+        }
+        try {
+            track.invoke(players);
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("ClientTag's Dawn tracking isn't usable, using our own: {}", t.toString());
+            dawnTrackAlso = null;
+        }
+    }
+
+    /** This player's Dawn outfit (slot to cosmetic slug) from ClientTag's session, or null. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, String> dawnEquipped(UUID uuid) {
+        final MethodHandle equipped = dawnEquipped;
+        if (equipped == null) {
+            return null;
+        }
+        try {
+            return (Map<String, String>) equipped.invoke(uuid);
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("ClientTag's Dawn outfit lookup failed, using our own: {}", t.toString());
+            forgetDawn();
+            return null;
+        }
+    }
+
+    private static void forgetDawn() {
+        dawnShares = null;
+        dawnEquipped = null;
+        dawnTrackAlso = null;
     }
 
 }

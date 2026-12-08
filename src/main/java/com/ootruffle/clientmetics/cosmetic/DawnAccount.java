@@ -228,12 +228,12 @@ public final class DawnAccount {
             jwt = DawnCosmeticManager.token();
         }
         if (jwt == null) {
-            jwt = DawnAuthenticator.fetchToken();
+            jwt = DawnAuthenticator.fetchToken().jwt;
         }
         try {
             return call.run(jwt);
         } catch (DawnApi.Unauthorized e) {
-            jwt = DawnAuthenticator.fetchToken();
+            jwt = DawnAuthenticator.fetchToken().jwt;
             return call.run(jwt);
         }
     }

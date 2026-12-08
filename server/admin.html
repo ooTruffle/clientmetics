@@ -946,6 +946,7 @@ function capeCard(cape) {
         el("div", { class: "field" }, el("span", {}, "Frames per second"), fps),
         toggle("Enabled", "enabled", "Off hides it from everyone without deleting it"),
         toggle("Anyone can use it", "anyone", "Every Clientmetics player can pick it"),
+        toggle("Smooth", "smooth", "Drawn blended between pixels instead of as sharp pixels, in the game and in Discord posts: for soft or glowing art, not pixel art"),
         toggle("Recolourable", "recolourable", "Players pick its colours in the wardrobe (and everyone sees them): each section of its mask, or the whole cape without one. Its variants share the colours. Uploading a mask turns this on"),
         variantOf && el("div", { class: "field" }, el("span", {}, "Variant of"), variantOf)),
       el("div", { class: "block" },

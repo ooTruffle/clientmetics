@@ -406,10 +406,10 @@ function addPlayer(scene, skin, slim, breasts = null) {
   if (breasts) addBreasts(scene, tex, breasts);
 }
 
-// A cape (64x32 layout, any scale, frames stacked top to bottom: the first is drawn) as at rest.
-function addCape(scene, cape, frames) {
+// A cape (64x32 layout, any scale, frames stacked top to bottom) as at rest, showing one frame.
+function addCape(scene, cape, frames, frame = 0) {
   const m = chain(T(0, 0, 2), Rx(6), Ry(180));
-  addModelBox(scene, cape, 64, 32 * frames, [0, 0], [-5, 0, -1], [10, 16, 1], 0, false, m);
+  addModelBox(scene, cape, 64, 32 * frames, [0, 32 * frame], [-5, 0, -1], [10, 16, 1], 0, false, m);
 }
 
 // 1.9's elytra at rest (two 10x20x2 wings on a 64x32 texture), drawn from both sides.
@@ -628,15 +628,34 @@ function triangle(p0, p1, p2, t0, t1, t2, texture, shade, colour, depth, W, H, m
       // Orthographic, so plain interpolation is perspective-correct.
       const u = w0 * t0[0] + w1 * t1[0] + w2 * t2[0];
       const v = w0 * t0[1] + w1 * t1[1] + w2 * t2[1];
-      const tx = Math.min(tw - 1, Math.max(0, Math.floor(u * tw)));
-      const ty = Math.min(th - 1, Math.max(0, Math.floor(v * th)));
-      const s = (ty * tw + tx) * 4;
-      if (tex[s + 3] < ALPHA_CUTOFF) continue;
+      let r, g, b, a;
+      if (texture.smooth) {
+        // Blended between the four nearest texels (by their opacity), like the game's linear filter.
+        const fx = u * tw - 0.5, fy = v * th - 0.5;
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const ax = fx - x0, ay = fy - y0;
+        r = g = b = a = 0;
+        for (let k = 0; k < 4; k++) {
+          const sx = Math.min(tw - 1, Math.max(0, x0 + (k & 1))), sy = Math.min(th - 1, Math.max(0, y0 + (k >> 1)));
+          const weight = ((k & 1) ? ax : 1 - ax) * ((k >> 1) ? ay : 1 - ay);
+          const s = (sy * tw + sx) * 4;
+          const wa = weight * tex[s + 3];
+          r += tex[s] * wa; g += tex[s + 1] * wa; b += tex[s + 2] * wa; a += wa;
+        }
+        if (a < ALPHA_CUTOFF) continue;
+        r /= a; g /= a; b /= a;
+      } else {
+        const tx = Math.min(tw - 1, Math.max(0, Math.floor(u * tw)));
+        const ty = Math.min(th - 1, Math.max(0, Math.floor(v * th)));
+        const s = (ty * tw + tx) * 4;
+        if (tex[s + 3] < ALPHA_CUTOFF) continue;
+        r = tex[s]; g = tex[s + 1]; b = tex[s + 2];
+      }
       depth[i] = z;
       const o = i * 4;
-      colour[o] = Math.min(255, tex[s] * shade);
-      colour[o + 1] = Math.min(255, tex[s + 1] * shade);
-      colour[o + 2] = Math.min(255, tex[s + 2] * shade);
+      colour[o] = Math.min(255, r * shade);
+      colour[o + 1] = Math.min(255, g * shade);
+      colour[o + 2] = Math.min(255, b * shade);
       colour[o + 3] = 1;
     }
   }
@@ -648,10 +667,11 @@ function triangle(p0, p1, p2, t0, t1, t2, texture, shade, colour, depth, W, H, m
 const FRONT = { yaw: 180 + 28, pitch: 12 };
 const BACK = { yaw: 28, pitch: 12 };
 
-// The player wearing a cosmetic, as a PNG. cosmetic is one of
-//   { kind: "cape", png, frames }   { kind: "elytra", texture }   { kind: "geo", model (JSON text), texture }
+// The player wearing a cosmetic: { type: "image/png" | "image/gif", data: Buffer }. cosmetic is one of
+//   { kind: "cape", png, frames, fps, smooth }   { kind: "elytra", texture }   { kind: "geo", model (JSON text), texture }
 //   { kind: "obj", model (text), texture, item: { attach, offset, rotation, scale } }   { kind: "none" }
 // (PNGs as Buffers). skin: { png: Buffer | null, slim, breasts? } (breasts: see addBreasts).
+// An animated cape is drawn once per frame into a looping GIF at its fps; everything else is a PNG.
 export function renderCosmetic(cosmetic, skin, { width = 360, height = 460 } = {}) {
   let skinImage = null;
   try {
@@ -659,29 +679,224 @@ export function renderCosmetic(cosmetic, skin, { width = 360, height = 460 } = {
   } catch {
     skinImage = null;
   }
-  const scene = [];
-  addPlayer(scene, skinImage, !!skin?.slim, skin?.breasts ?? null);
-  let views = [FRONT, BACK];
-  switch (cosmetic.kind) {
-    case "cape":
-      addCape(scene, decodePng(cosmetic.png), cosmetic.frames || 1);
-      views = [BACK, FRONT];
-      break;
-    case "elytra":
-      addElytra(scene, decodePng(cosmetic.texture));
-      views = [BACK, FRONT];
-      break;
-    case "geo":
-      addGeo(scene, JSON.parse(cosmetic.model), decodePng(cosmetic.texture));
-      break;
-    case "obj":
-      addObj(scene, cosmetic.model, decodePng(cosmetic.texture), cosmetic.item ?? {});
-      break;
-    default:
-      break;
+  // Decoded once, whatever the frame count.
+  const texture = cosmetic.kind === "cape" ? decodePng(cosmetic.png)
+    : cosmetic.kind === "elytra" || cosmetic.kind === "geo" || cosmetic.kind === "obj" ? decodePng(cosmetic.texture) : null;
+  if (texture && cosmetic.kind === "cape" && cosmetic.smooth) texture.smooth = true;
+  const model = cosmetic.kind === "geo" ? JSON.parse(cosmetic.model) : cosmetic.model;
+  const frames = cosmetic.kind === "cape" ? Math.max(1, cosmetic.frames || 1) : 1;
+  const views = cosmetic.kind === "cape" || cosmetic.kind === "elytra" ? [BACK, FRONT] : [FRONT, BACK];
+  const sceneFor = (frame) => {
+    const scene = [];
+    addPlayer(scene, skinImage, !!skin?.slim, skin?.breasts ?? null);
+    switch (cosmetic.kind) {
+      case "cape": addCape(scene, texture, frames, frame); break;
+      case "elytra": addElytra(scene, texture); break;
+      case "geo": addGeo(scene, model, texture); break;
+      case "obj": addObj(scene, model, texture, cosmetic.item ?? {}); break;
+      default: break;
+    }
+    return scene;
+  };
+  if (frames < 2) {
+    const image = draw(sceneFor(0), views, width, height);
+    return { type: "image/png", data: encodePng(image.width, image.height, image.data) };
   }
-  const image = draw(scene, views, width, height);
-  return encodePng(image.width, image.height, image.data);
+  const images = [];
+  for (let f = 0; f < frames; f++) images.push(draw(sceneFor(f), views, width, height));
+  return { type: "image/gif", data: encodeGif(images, cosmetic.fps || 10) };
+}
+
+// ---- GIF (for animated capes: Discord plays GIFs in embeds, not APNGs) ----
+
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const GIF_TRANSPARENT = 255;
+
+// RGBA frames of one size into a looping GIF at fps. GIF has on/off transparency only, so soft
+// edges and the shadow are dithered (a fixed pattern, so still parts stay still), and one shared
+// 255-colour palette is made from every frame. After the first, a frame is only the box where it
+// changed, with unchanged pixels left see-through.
+export function encodeGif(images, fps) {
+  const { width: w, height: h } = images[0];
+  const n = w * h;
+  // Which pixels are drawn in each frame.
+  const opaque = images.map(({ data }) => {
+    const out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = i % w, y = (i / w) | 0;
+      out[i] = data[i * 4 + 3] > (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) * 16 ? 1 : 0;
+    }
+    return out;
+  });
+  const palette = medianCut(images, opaque, GIF_TRANSPARENT);
+  const lookup = new Int16Array(1 << 18).fill(-1);
+  const nearest = (r, g, b) => {
+    const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+    if (lookup[key] >= 0) return lookup[key];
+    let best = 0, bestD = Infinity;
+    for (let p = 0; p < palette.length; p++) {
+      const [pr, pg, pb] = palette[p];
+      const d = (pr - r) ** 2 * 3 + (pg - g) ** 2 * 6 + (pb - b) ** 2;
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    lookup[key] = best;
+    return best;
+  };
+  const indexed = images.map(({ data }, f) => {
+    const out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) out[i] = opaque[f][i] ? nearest(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) : GIF_TRANSPARENT;
+    return out;
+  });
+
+  // Each frame as a box: the changed part over the last frame (kept), or all of it, after clearing
+  // the last one, where a pixel has to turn see-through again.
+  const parts = indexed.map((pixels, f) => {
+    if (f === 0) return { x: 0, y: 0, w, h, pixels, full: true };
+    const prev = indexed[f - 1];
+    let minX = w, minY = h, maxX = -1, maxY = -1, clears = false;
+    for (let i = 0; i < n; i++) {
+      if (pixels[i] === prev[i]) continue;
+      if (pixels[i] === GIF_TRANSPARENT) clears = true;
+      const x = i % w, y = (i / w) | 0;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    if (clears) return { x: 0, y: 0, w, h, pixels, full: true };
+    if (maxX < 0) { minX = minY = maxX = maxY = 0; } // The same as the last: one see-through pixel.
+    const bw = maxX - minX + 1, bh = maxY - minY + 1;
+    const box = new Uint8Array(bw * bh);
+    for (let y = 0; y < bh; y++) {
+      for (let x = 0; x < bw; x++) {
+        const i = (minY + y) * w + minX + x;
+        box[y * bw + x] = pixels[i] === prev[i] ? GIF_TRANSPARENT : pixels[i];
+      }
+    }
+    return { x: minX, y: minY, w: bw, h: bh, pixels: box, full: false };
+  });
+
+  const out = [];
+  const u16 = (v) => out.push(v & 0xff, (v >> 8) & 0xff);
+  out.push(...Buffer.from("GIF89a", "latin1"));
+  u16(w); u16(h);
+  out.push(0xf7, 0, 0); // A 256-colour global palette.
+  for (let p = 0; p < 256; p++) out.push(...(palette[p] ?? [0, 0, 0]));
+  out.push(0x21, 0xff, 11, ...Buffer.from("NETSCAPE2.0", "latin1"), 3, 1, 0, 0, 0); // Loop forever.
+  const chunks = [Buffer.from(out)];
+  parts.forEach((part, f) => {
+    // Delays in hundredths, rounded so the loop keeps its length.
+    const delay = Math.round(((f + 1) * 100) / fps) - Math.round((f * 100) / fps);
+    // A frame is cleared after showing when the next one redraws it all, else kept under the next.
+    const next = parts[(f + 1) % parts.length];
+    const disposal = next.full ? 2 : 1;
+    const head = [0x21, 0xf9, 4, (disposal << 2) | 1, delay & 0xff, delay >> 8, GIF_TRANSPARENT, 0, 0x2c];
+    head.push(part.x & 0xff, part.x >> 8, part.y & 0xff, part.y >> 8, part.w & 0xff, part.w >> 8, part.h & 0xff, part.h >> 8, 0, 8);
+    chunks.push(Buffer.from(head), subBlocks(lzw(part.pixels, 8)));
+  });
+  chunks.push(Buffer.from([0x3b]));
+  return Buffer.concat(chunks);
+}
+
+// Up to `count` colours for the drawn pixels of every frame (median cut on a 5-bit histogram).
+function medianCut(images, opaque, count) {
+  const sums = new Float64Array(32768 * 4);
+  images.forEach(({ data }, f) => {
+    for (let i = 0; i < opaque[f].length; i++) {
+      if (!opaque[f][i]) continue;
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+      const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      sums[k * 4] += r; sums[k * 4 + 1] += g; sums[k * 4 + 2] += b; sums[k * 4 + 3]++;
+    }
+  });
+  const colours = [];
+  for (let k = 0; k < 32768; k++) {
+    const c = sums[k * 4 + 3];
+    if (c) colours.push([sums[k * 4] / c, sums[k * 4 + 1] / c, sums[k * 4 + 2] / c, c]);
+  }
+  if (colours.length === 0) return [[0, 0, 0]];
+  const boxes = [colours];
+  const range = (box, ch) => {
+    let lo = Infinity, hi = -Infinity;
+    for (const c of box) { lo = Math.min(lo, c[ch]); hi = Math.max(hi, c[ch]); }
+    return hi - lo;
+  };
+  while (boxes.length < count) {
+    // Split the box with the widest spread (weighted a little by how many pixels it holds).
+    let pick = -1, pickScore = 0, pickCh = 0;
+    boxes.forEach((box, i) => {
+      if (box.length < 2) return;
+      const pixels = box.reduce((s, c) => s + c[3], 0);
+      for (let ch = 0; ch < 3; ch++) {
+        const score = range(box, ch) * Math.sqrt(pixels);
+        if (score > pickScore) { pickScore = score; pick = i; pickCh = ch; }
+      }
+    });
+    if (pick < 0) break;
+    const box = boxes[pick].sort((a, b) => a[pickCh] - b[pickCh]);
+    const half = box.reduce((s, c) => s + c[3], 0) / 2;
+    let acc = 0, cut = 1;
+    for (let i = 0; i < box.length - 1; i++) {
+      acc += box[i][3];
+      if (acc >= half) { cut = i + 1; break; }
+    }
+    boxes.splice(pick, 1, box.slice(0, cut), box.slice(cut));
+  }
+  return boxes.map((box) => {
+    let r = 0, g = 0, b = 0, c = 0;
+    for (const [cr, cg, cb, cc] of box) { r += cr * cc; g += cg * cc; b += cb * cc; c += cc; }
+    return [Math.round(r / c), Math.round(g / c), Math.round(b / c)];
+  });
+}
+
+// GIF's LZW (variable code size, a clear code when the table fills).
+function lzw(indices, minCodeSize) {
+  const clear = 1 << minCodeSize, eoi = clear + 1;
+  let codeSize = minCodeSize + 1, next = eoi + 1;
+  let table = new Map();
+  const out = [];
+  let acc = 0, bits = 0;
+  const emit = (code) => {
+    acc |= code << bits;
+    bits += codeSize;
+    while (bits >= 8) { out.push(acc & 0xff); acc >>>= 8; bits -= 8; }
+  };
+  emit(clear);
+  let prefix = indices[0];
+  for (let i = 1; i < indices.length; i++) {
+    const k = indices[i];
+    const key = (prefix << 8) | k;
+    const found = table.get(key);
+    if (found !== undefined) { prefix = found; continue; }
+    emit(prefix);
+    if (next === 4096) {
+      emit(clear);
+      table = new Map();
+      codeSize = minCodeSize + 1;
+      next = eoi + 1;
+    } else {
+      if (next >= 1 << codeSize) codeSize++;
+      table.set(key, next++);
+    }
+    prefix = k;
+  }
+  emit(prefix);
+  emit(eoi);
+  if (bits > 0) out.push(acc & 0xff);
+  return out;
+}
+
+// Data in GIF's length-prefixed blocks of up to 255 bytes, then an empty one.
+function subBlocks(bytes) {
+  const out = Buffer.alloc(bytes.length + Math.ceil(bytes.length / 255) + 1);
+  let o = 0;
+  for (let i = 0; i < bytes.length; i += 255) {
+    const size = Math.min(255, bytes.length - i);
+    out[o++] = size;
+    for (let j = 0; j < size; j++) out[o++] = bytes[i + j];
+  }
+  out[o++] = 0;
+  return out.subarray(0, o);
 }
 
 // Started as a worker (by the server, so a big model doesn't hold up syncs): render workerData.render.
@@ -689,7 +904,7 @@ if (!isMainThread && workerData?.render) {
   const { cosmetic, skin } = workerData.render;
   const buffers = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, v instanceof Uint8Array ? Buffer.from(v) : v]));
   try {
-    parentPort.postMessage({ png: renderCosmetic(buffers(cosmetic), skin && buffers(skin)) });
+    parentPort.postMessage(renderCosmetic(buffers(cosmetic), skin && buffers(skin)));
   } catch (e) {
     parentPort.postMessage({ error: e.message });
   }

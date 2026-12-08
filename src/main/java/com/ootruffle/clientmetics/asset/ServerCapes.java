@@ -15,7 +15,8 @@ import java.util.Arrays;
  * to players by it. A cape is the vanilla 64x32 layout at any scale, or a strip of such frames from
  * top to bottom played at the cape's fps.
  * <p>
- * The texture path is {@code cmcape:<id>@<sha256>@<fps>}, so a re-uploaded cape is a new texture.
+ * The texture path is {@code cmcape:<id>@<sha256>@<fps>}, so a re-uploaded cape is a new texture;
+ * the fps has an {@code s} after it for a smooth cape (drawn with linear filtering).
  * Recoloured, it goes on with {@code @<mask sha256 or ->@<colours>}, the colours being each
  * section's (see {@link RecolourApi.Cape#colourKey(int)}) as {@code rrggbb} or {@code -}, by commas.
  * A mask's sections are its opaque colours, numbered by where they first show up row by row.
@@ -33,7 +34,7 @@ public final class ServerCapes {
 
     /** The texture path for this cape. */
     public static String path(RecolourApi.Cape cape) {
-        return PREFIX + cape.id() + "@" + cape.hash() + "@" + cape.fps();
+        return PREFIX + cape.id() + "@" + cape.hash() + "@" + cape.fps() + (cape.smooth() ? "s" : "");
     }
 
     /**
@@ -224,12 +225,14 @@ public final class ServerCapes {
 
     static Textures.Decoded decode(String path) throws IOException {
         final String[] parts = path.substring(PREFIX.length()).split("@");
-        if ((parts.length != 3 && parts.length != 5) || !parts[0].matches("[a-z0-9_-]{1,32}") || !parts[1].matches("[0-9a-f]{64}")) {
+        if ((parts.length != 3 && parts.length != 5) || !parts[0].matches("[a-z0-9_-]{1,32}") || !parts[1].matches("[0-9a-f]{64}")
+                || !parts[2].matches("[0-9]{1,3}s?")) {
             throw new IOException("bad server cape path " + path);
         }
         final String id = parts[0];
         final String hash = parts[1];
-        final int fps = Math.max(1, Math.min(60, Integer.parseInt(parts[2])));
+        final boolean smooth = parts[2].endsWith("s");
+        final int fps = Math.max(1, Math.min(60, Integer.parseInt(smooth ? parts[2].substring(0, parts[2].length() - 1) : parts[2])));
         final BufferedImage image = Textures.readImage(path + ".png", png(id, hash, false));
 
         final int width = image.getWidth();
@@ -238,7 +241,9 @@ public final class ServerCapes {
                 ? Math.min(MAX_FRAMES, image.getHeight() / frameHeight) : 0;
         if (count == 0) {
             // Not the expected layout (the server checks it, so only a stale cache): show it as is.
-            return new Textures.Decoded(new BufferedImage[]{Textures.toCapeLayout(image)}, 1);
+            final Textures.Decoded single = new Textures.Decoded(new BufferedImage[]{Textures.toCapeLayout(image)}, 1);
+            single.smooth = smooth;
+            return single;
         }
         final BufferedImage[] frames = new BufferedImage[count];
         for (int i = 0; i < count; i++) {
@@ -252,7 +257,9 @@ public final class ServerCapes {
         }
         final int[] timing = new int[count];
         Arrays.fill(timing, Math.max(1, 1000 / fps));
-        return new Textures.Decoded(frames, timing);
+        final Textures.Decoded decoded = new Textures.Decoded(frames, timing);
+        decoded.smooth = smooth;
+        return decoded;
     }
 
     private static byte[] maskPng(String id, String hash) throws IOException {

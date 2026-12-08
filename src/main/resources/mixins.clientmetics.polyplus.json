@@ -10,6 +10,7 @@
     "PolyPlusCapeProviderAccessor",
     "PolyPlusCapeProviderMixin",
     "PolyPlusCapeResolverMixin",
-    "PolyPlusCapeSourcesMixin"
+    "PolyPlusCapeSourcesMixin",
+    "PolyPlusCapesPageMixin"
   ]
 }

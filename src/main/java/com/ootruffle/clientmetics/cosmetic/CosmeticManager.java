@@ -38,6 +38,7 @@ import com.ootruffle.clientmetics.platform.Game;
 public final class CosmeticManager {
 
     private static final int SYNC_INTERVAL_TICKS = 4;
+    private static final int CONNECT_RETRY_TICKS = 40;
     private static final int MAX_BATCH = 100;
     private static final long MIN_BACKOFF_MS = 10_000;
     private static final long MAX_BACKOFF_MS = 300_000;
@@ -52,8 +53,10 @@ public final class CosmeticManager {
     });
 
     // Client thread only.
-    private static boolean wasActive;
+    private static boolean wasWanted;
+    private static boolean wasTracking;
     private static int ticks;
+    private static int connectTicks;
 
     // Worker thread only (generation is also read by response callbacks); socket is also read by the wardrobe.
     private static volatile LunarSocket socket;
@@ -123,19 +126,36 @@ public final class CosmeticManager {
         final Config config = Config.get();
         final boolean inWorld = game.inWorld();
         final boolean multiplayer = inWorld && !game.singleplayer();
-        final boolean active = config.enabled && config.lunarOn() && config.termsNoticeSeen && Catalog.get() != null && inWorld
-                && (multiplayer || config.showOwn);
+        // Signing in only needs the catalogue and consent: the session is the account's, so it can
+        // be paid for while a menu is up instead of only once a server has been joined.
+        final boolean wanted = config.enabled && config.lunarOn() && config.termsNoticeSeen && Catalog.get() != null;
+        final boolean tracking = wanted && inWorld && (multiplayer || config.showOwn);
+        // Out of a world the socket is opened early, so its one session join is paid from a menu.
+        final boolean connectable = wanted && (!inWorld || tracking);
 
-        // A world change alone (swapping lobbies) resets nothing: the next sync drops whoever is
-        // gone, and players still here (always yourself) keep their subscription and outfit.
-        // Unsubscribing and resubscribing the same player straight away loses their outfit.
-        if (active != wasActive) {
-            wasActive = active;
+        if (wanted != wasWanted) {
+            wasWanted = wanted;
+            connectTicks = 0;
+            if (!wanted) {
+                OUTFITS.clear();
+                WORKER.execute(CosmeticManager::disconnect);
+            }
+        }
+        if (connectable && (socket == null || !socket.isOpen()) && ++connectTicks >= CONNECT_RETRY_TICKS) {
+            connectTicks = 0;
+            WORKER.execute(CosmeticManager::connectNow);
+        }
+        // A world change alone (swapping lobbies) keeps the connection: the next sync drops
+        // whoever is gone, and players still here keep their subscription and outfit.
+        if (tracking != wasTracking) {
+            wasTracking = tracking;
             ticks = 0;
             OUTFITS.clear();
-            WORKER.execute(active ? CosmeticManager::resetSubscriptions : CosmeticManager::disconnect);
+            if (!tracking) {
+                WORKER.execute(CosmeticManager::resetSubscriptions);
+            }
         }
-        if (!active || ++ticks < SYNC_INTERVAL_TICKS) {
+        if (!tracking || ++ticks < SYNC_INTERVAL_TICKS) {
             return;
         }
         ticks = 0;
@@ -169,6 +189,11 @@ public final class CosmeticManager {
         }
         subscribed.clear();
         OUTFITS.clear();
+    }
+
+    /** Worker task: open the socket (from the title screen too), without subscribing to anyone yet. */
+    private static void connectNow() {
+        ensureConnected();
     }
 
     private static void disconnect() {
@@ -285,6 +310,7 @@ public final class CosmeticManager {
             nextConnectAttempt = now + MAX_BACKOFF_MS;
             return false;
         }
+        final boolean reused = LunarAuthenticator.hasCachedToken();
         try {
             final String jwt = LunarAuthenticator.fetchToken(uuid, name, SessionJoins::join);
             final LunarSocket connected = LunarSocket.connect(uuid, name, jwt, Config.installationId());
@@ -300,6 +326,10 @@ public final class CosmeticManager {
             Clientmetics.LOGGER.info("Connected to Lunar");
             return true;
         } catch (Exception e) {
+            if (reused) {
+                // The token we kept was refused: sign in again next time rather than retrying it.
+                LunarAuthenticator.invalidate();
+            }
             Clientmetics.LOGGER.warn("Couldn't connect to Lunar ({}), retrying in {}s", e.toString(), backoff / 1000);
             scheduleRetry(now);
             return false;

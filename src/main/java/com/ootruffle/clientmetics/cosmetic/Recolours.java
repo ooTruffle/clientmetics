@@ -149,7 +149,7 @@ public final class Recolours {
                 if (c != null && c.id != null && c.hash != null) {
                     out.add(new RecolourApi.Cape(c.id, c.name == null ? c.id : c.name, c.hash, Math.max(1, c.fps), c.variantOf, c.recolourable,
                             c.mask != null && c.mask.matches("[0-9a-f]{64}") ? c.mask : null,
-                            RecolourApi.Cape.swatchOf(c.swatch)));
+                            RecolourApi.Cape.swatchOf(c.swatch), c.smooth));
                 }
             }
         }
@@ -521,6 +521,7 @@ public final class Recolours {
             c.recolourable = cape.recolourable();
             c.mask = cape.mask();
             c.swatch = cape.swatch() >= 0 ? String.format("#%06x", cape.swatch()) : null;
+            c.smooth = cape.smooth();
             saved.add(c);
             stillAllowed |= cape.id().equals(config.serverCape);
         }

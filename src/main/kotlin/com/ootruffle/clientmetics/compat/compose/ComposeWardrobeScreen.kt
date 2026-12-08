@@ -577,31 +577,50 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     // The settings page and mod list are OneConfig's, so they're only linked with it.
                     val oneConfig = OneConfigCompat.isActive()
-                    if (oneConfig) {
+                    // Clients you can't sign in to (their cosmetics only show on others) are on a page of
+                    // their own, opened from the Other Clients button; the sidebar has Back while it's open.
+                    val (otherClients, accounts) = view.sources.partition { it === WardrobeSource.AURORA }
+                    var otherPage by remember { mutableStateOf(view.source in otherClients) }
+                    // The account to go back to: the last one shown.
+                    var lastAccount by remember { mutableStateOf(accounts.firstOrNull { it === view.source }) }
+                    LaunchedEffect(view.source) { if (view.source in accounts) lastAccount = view.source }
+                    if (otherPage && otherClients.isNotEmpty()) {
                         NavSection(null) {
-                            NavEntry("settings", "Clientmetics Settings", false) { OneConfigCompat.openSettings() }
-                        }
-                    }
-                    val (otherClients, accounts) = view.sources.partition {
-                        it === WardrobeSource.AURORA || it === WardrobeSource.BADLION
-                    }
-                    if (accounts.isNotEmpty()) {
-                        NavSection("Accounts") {
-                            for (source in accounts) {
-                                SourceEntry(source, view.source, onSource)
+                            NavEntry("left-arrow", "Back", false) {
+                                otherPage = false
+                                (lastAccount?.takeIf { it in accounts } ?: accounts.firstOrNull())?.let(onSource)
                             }
                         }
-                    }
-                    if (otherClients.isNotEmpty()) {
                         NavSection("Other Clients") {
                             for (source in otherClients) {
                                 SourceEntry(source, view.source, onSource)
                             }
                         }
-                    }
-                    if (oneConfig) {
-                        NavSection("OneConfig") {
-                            NavEntry("dots-grid", "Mods", false) { OneConfigCompat.openMods() }
+                    } else {
+                        if (oneConfig) {
+                            NavSection(null) {
+                                NavEntry("settings", "Clientmetics Settings", false) { OneConfigCompat.openSettings() }
+                            }
+                        }
+                        if (accounts.isNotEmpty()) {
+                            NavSection("Accounts") {
+                                for (source in accounts) {
+                                    SourceEntry(source, view.source, onSource)
+                                }
+                            }
+                        }
+                        if (otherClients.isNotEmpty()) {
+                            NavSection(null) {
+                                NavEntry("right-arrow", "Other Clients", false) {
+                                    otherPage = true
+                                    if (view.source !in otherClients) onSource(otherClients[0])
+                                }
+                            }
+                        }
+                        if (oneConfig) {
+                            NavSection("OneConfig") {
+                                NavEntry("dots-grid", "Mods", false) { OneConfigCompat.openMods() }
+                            }
                         }
                     }
                 }
@@ -789,6 +808,11 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
         val border = remember(theme.borderColor) { Brush.verticalGradient(listOf(theme.borderColor, theme.borderColor.copy(0f))) }
         val toggleable = source.canToggle(entry)
         val previewOnly = source === WardrobeSource.LABYMOD_CATALOG && !source.canToggle() && entry.drawable
+        // A cape with variants: the footer shows a variant's name while the mouse is over its icon.
+        val variants = if (source === WardrobeSource.CLIENTMETICS) WardrobeSource.capeVariants(entry) else emptyList()
+        var hoveredVariant by remember { mutableStateOf<String?>(null) }
+        val shownVariant = variants.firstOrNull { com.ootruffle.clientmetics.asset.ServerCapes.path(it) == entry.key }
+        val footerName = hoveredVariant ?: entry.name
         Box(
             Modifier.fillMaxWidth().height(CardHeight)
                 .cardGlass(theme, shape)
@@ -816,7 +840,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        entry.name, Modifier.fillMaxWidth(), color = footerText, fontSize = 16.sp, lineHeight = 16.sp,
+                        footerName, Modifier.fillMaxWidth(), color = footerText, fontSize = 16.sp, lineHeight = 16.sp,
                         textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -834,26 +858,34 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                 )
             }
             EquippedDot(equipped, Modifier.align(Alignment.TopEnd).padding(11.dp))
-            if (source === WardrobeSource.CLIENTMETICS) {
-                val variants = WardrobeSource.capeVariants(entry)
-                if (variants.isNotEmpty()) {
-                    // A cape's variants down its right edge: click one to wear it.
-                    Column(
-                        Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = CardFooter),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        for (cape in variants) VariantIcon(cape, com.ootruffle.clientmetics.asset.ServerCapes.path(cape) == entry.key, !busy)
+            if (variants.isNotEmpty()) {
+                // A cape's variants down its right edge: click one to wear it, hover to see its name.
+                Column(
+                    Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = CardFooter),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    for (cape in variants) {
+                        val label = cape.name()
+                        VariantIcon(cape, cape === shownVariant, !busy) { hovered ->
+                            if (hovered) hoveredVariant = label else if (hoveredVariant == label) hoveredVariant = null
+                        }
                     }
                 }
             }
         }
     }
 
-    /** One cape variant's icon on its card: a swatch of its colour, outlined while it's the one the card shows. */
+    /**
+     * One cape variant's icon on its card: a swatch of its colour, outlined while it's the one the
+     * card shows. [onHover] hears when the mouse comes onto it and leaves.
+     */
     @Composable
-    private fun VariantIcon(cape: RecolourApi.Cape, worn: Boolean, enabled: Boolean) {
+    private fun VariantIcon(cape: RecolourApi.Cape, worn: Boolean, enabled: Boolean, onHover: (Boolean) -> Unit) {
         val theme = LocalTheme.current
         val interaction = rememberInteractionSource()
+        val hovered by interaction.collectIsHoveredAsState()
+        val hoverCallback by rememberUpdatedState(onHover)
+        LaunchedEffect(hovered) { hoverCallback(hovered) }
         val rgb by produceState(-1, cape.hash()) {
             while (true) {
                 value = com.ootruffle.clientmetics.asset.ServerCapes.swatch(cape)

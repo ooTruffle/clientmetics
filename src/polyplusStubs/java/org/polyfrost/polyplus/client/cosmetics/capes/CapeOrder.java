@@ -8,4 +8,9 @@ public final class CapeOrder {
     public boolean isEnabled(CapeProvider provider) {
         throw new AssertionError();
     }
+
+    /** Bumps the order's revision, which makes PolyPlus's cape UI rebuild. */
+    public void changed() {
+        throw new AssertionError();
+    }
 }

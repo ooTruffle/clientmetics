@@ -1,5 +1,7 @@
 package com.ootruffle.clientmetics.net;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +11,8 @@ import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -27,12 +31,33 @@ import javax.crypto.spec.SecretKeySpec;
  *     <li><- {@code AuthSuccessMessage { jwt, encrypted_jwt }}</li>
  * </ol>
  * The initiator names what the token is for; {@code GAME_WEBSOCKET} is the game socket.
+ * <p>
+ * The session join is the slow, rate-limited part, so a token is kept for as long as its own
+ * {@code exp} allows: reconnecting the socket (or opening the wardrobe later) reuses it instead
+ * of joining again. A token Lunar refuses is dropped and the next attempt signs in fresh.
  */
 public final class LunarAuthenticator {
 
     private static final String AUTH_URL = "wss://authenticator.lunarclientprod.com/launcher-v3";
     private static final String INITIATOR = "GAME_WEBSOCKET";
     private static final long TIMEOUT_MS = 30_000;
+    /** Stop using a token this long before its own expiry, rather than at the moment it's refused. */
+    private static final long REFRESH_MARGIN_MS = 60_000;
+    /** Used when the JWT carries no {@code exp} we can read. */
+    private static final long UNKNOWN_LIFETIME_MS = 30 * 60_000L;
+
+    /** Tokens issued this launch, by initiator; guard with the class lock. */
+    private static final Map<String, Cached> TOKENS = new HashMap<>();
+
+    private static final class Cached {
+        final String jwt;
+        final long expiresAt;
+
+        Cached(String jwt, long expiresAt) {
+            this.jwt = jwt;
+            this.expiresAt = expiresAt;
+        }
+    }
 
     /** Performs the Mojang session server join for the given server ID hash. */
     @FunctionalInterface
@@ -51,6 +76,26 @@ public final class LunarAuthenticator {
      * {@code LAUNCHER_BADLION_AUTHENTICATE} to exchange a Lunar token for a Badlion JWT.
      */
     public static synchronized String fetchToken(UUID uuid, String name, SessionJoiner joiner, String initiator) throws Exception {
+        final Cached cached = usable(initiator);
+        if (cached != null) {
+            return cached.jwt;
+        }
+        final String jwt = authenticate(uuid, name, joiner, initiator);
+        TOKENS.put(initiator, new Cached(jwt, expiryOf(jwt)));
+        return jwt;
+    }
+
+    /** Whether the game socket's token is cached, so a failed connect knows to drop it. */
+    public static synchronized boolean hasCachedToken() {
+        return usable(INITIATOR) != null;
+    }
+
+    /** Drops the game socket's token; the next {@link #fetchToken} joins Mojang again. */
+    public static synchronized void invalidate() {
+        TOKENS.remove(INITIATOR);
+    }
+
+    private static String authenticate(UUID uuid, String name, SessionJoiner joiner, String initiator) throws Exception {
         final Map<String, String> headers = new LinkedHashMap<>();
         headers.put("User-Agent", LunarSocket.USER_AGENT);
         headers.put("Accept", "application/x-protobuf");
@@ -88,6 +133,41 @@ public final class LunarAuthenticator {
         } finally {
             ws.close();
         }
+    }
+
+    /** A cached token that isn't about to expire, or null (removing it on the way). */
+    private static Cached usable(String initiator) {
+        final Cached token = TOKENS.get(initiator);
+        if (token == null) {
+            return null;
+        }
+        if (System.currentTimeMillis() >= token.expiresAt - REFRESH_MARGIN_MS) {
+            TOKENS.remove(initiator);
+            return null;
+        }
+        return token;
+    }
+
+    /** The JWT's own {@code exp} in milliseconds, or a conservative default when it has none we can read. */
+    private static long expiryOf(String jwt) {
+        try {
+            final String[] parts = jwt.split("\\.");
+            if (parts.length >= 2) {
+                String payload = parts[1];
+                while (payload.length() % 4 != 0) {
+                    payload += "=";
+                }
+                final JsonElement exp = new JsonParser()
+                        .parse(new String(Base64.getUrlDecoder().decode(payload), StandardCharsets.UTF_8))
+                        .getAsJsonObject().get("exp");
+                if (exp != null && exp.isJsonPrimitive()) {
+                    return exp.getAsLong() * 1000L;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Not a JWT we can read: fall through to the default.
+        }
+        return System.currentTimeMillis() + UNKNOWN_LIFETIME_MS;
     }
 
     /** Plaintext {@code jwt}, or AES-128-GCM {@code encrypted_jwt} ({@code iv[12] | ciphertext | tag[16]}). */

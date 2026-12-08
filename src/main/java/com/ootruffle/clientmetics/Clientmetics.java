@@ -118,6 +118,7 @@ public final class Clientmetics implements ModInitializer {
 
     /** End of every client tick (see {@code MinecraftMixin}). */
     public static void onClientTick() {
+        com.ootruffle.clientmetics.compat.polyplus.CapesPageRefresh.tick();
         if (openWardrobe) {
             openWardrobe = false;
             final boolean dawn = openDawn;

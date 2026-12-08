@@ -14,7 +14,7 @@
 //   GET  /v1/capes/<id>.mask.png -> the recolour mask it uses, if any (public)
 //        The sync also takes cape?: id | null (your pick) and answers capes: { uuid: cape },
 //        cape (yours) and available: [cape] (the capes you may pick), a cape being { id, name, hash, fps,
-//        variantOf?, recolourable?, mask?, swatch? } (swatch: "#rrggbb", the colour of its icon on the
+//        variantOf?, recolourable?, mask?, swatch?, smooth? } (smooth: drawn with linear filtering; swatch: "#rrggbb", the colour of its icon on the
 //        wardrobe card when it has variants, instead of the average of its outside; variantOf: the main cape it's a variant of, which gives its
 //        access; recolourable: players may pick its colours (uploading a mask turns it on); mask: the
 //        sha256 of its recolour mask).
@@ -44,7 +44,7 @@
 // wear, so old and new versions see each other's.
 //
 // Capes are PNGs in CAPES_DIR (<id>.png) with their settings in CAPES_FILE:
-//   { "capes": { id: { name, fps, enabled, anyone, allowed: [{ uuid, name }], variantOf?, recolourable?, swatch? } },
+//   { "capes": { id: { name, fps, enabled, anyone, allowed: [{ uuid, name }], variantOf?, recolourable?, swatch?, smooth? } },
 //     "players": { uuid: id } }
 // A player may pick a cape that's enabled and either open to anyone or lists them; "players" is
 // what each player picked (written by the server). Both are read again within 30 s of a change.
@@ -424,6 +424,7 @@ function writeCapesFile() {
     ...(c.variantOf ? { variantOf: c.variantOf } : {}),
     ...(c.recolourable ? { recolourable: true } : {}),
     ...(c.swatch ? { swatch: c.swatch } : {}),
+    ...(c.smooth ? { smooth: true } : {}),
   }]));
   try {
     const tmp = `${CAPES_FILE}.tmp`;
@@ -461,6 +462,10 @@ function cleanCapeSettings(id, raw, base) {
     const swatch = typeof raw.swatch === "string" ? raw.swatch.toLowerCase() : null;
     out.swatch = swatch && COLOUR_RE.test(swatch) ? swatch : null;
   }
+  // Drawn with smooth filtering (blended between pixels) rather than sharp pixels: for soft,
+  // glowing art; pixel art stays sharp.
+  out.smooth = base?.smooth ?? false;
+  if (raw && typeof raw.smooth === "boolean") out.smooth = raw.smooth;
   out.variantOf = base?.variantOf ?? null;
   if (raw && "variantOf" in raw) {
     out.variantOf = typeof raw.variantOf === "string" && CAPE_ID_RE.test(raw.variantOf) && raw.variantOf !== id ? raw.variantOf : null;
@@ -512,6 +517,7 @@ function capeInfo(id) {
     ...(main ? { variantOf: main } : {}),
     ...(recolourable(id) ? { recolourable: true } : {}),
     ...(settings.swatch ? { swatch: settings.swatch } : {}),
+    ...(settings.smooth ? { smooth: true } : {}),
     ...(mask ? { mask: mask.hash } : {}),
   };
 }
@@ -1065,6 +1071,7 @@ function adminList() {
       variantOf: mainOf(id),
       recolourable: !!settings.recolourable,
       swatch: settings.swatch ?? null,
+      smooth: !!settings.smooth,
       mask: cape.mask ? cape.mask.hash : null,
       inheritsMask: !cape.mask && !!maskOf(id),
       wearers: [...capeOwners].filter(([uuid, owned]) => owned === id && mayUse(uuid, id))
@@ -1464,8 +1471,10 @@ function announce(kind, id) {
   return run;
 }
 
-// Draws a cosmetic on a player in a worker thread: a PNG Buffer.
+// Draws a cosmetic on a player in a worker thread: { type: "image/png" | "image/gif", data: Buffer }
+// (a GIF for an animated cape, which takes a drawing per frame, so it gets longer).
 function renderInWorker(cosmetic, skin) {
+  const limit = (cosmetic.kind === "cape" && cosmetic.frames > 1 ? 120 : 30) * 1000;
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./render.mjs", import.meta.url), {
       workerData: { render: { cosmetic, skin } },
@@ -1473,13 +1482,13 @@ function renderInWorker(cosmetic, skin) {
     });
     const timer = setTimeout(() => {
       worker.terminate();
-      reject(new Error("rendering took over 30 seconds"));
-    }, 30_000);
+      reject(new Error(`rendering took over ${limit / 1000} seconds`));
+    }, limit);
     worker.once("message", (message) => {
       clearTimeout(timer);
       worker.terminate();
       if (message.error) reject(new Error(message.error));
-      else resolve(Buffer.from(message.png));
+      else resolve({ type: message.type, data: Buffer.from(message.data) });
     });
     worker.once("error", (e) => {
       clearTimeout(timer);
@@ -1562,7 +1571,8 @@ async function discordSkin() {
 
 const discordFooter = (skinName) => ({ text: skinName ? `Clientmetics · shown on ${skinName}` : "Clientmetics" });
 
-// The post for a cape or item: { embed, render (PNG), thumb (PNG or null) }.
+// The post for a cape or item: { embed, render ({ type, data }: a GIF for an animated cape, else a
+// PNG), thumb (PNG or null) }.
 async function announcement(kind, id) {
   const { skin, skinName } = await discordSkin();
   const fields = [];
@@ -1578,7 +1588,7 @@ async function announcement(kind, id) {
     fields.push({ name: "Type", value: frames > 1 ? `Animated cape (${frames} frames)` : "Cape", inline: true });
     if (main) fields.push({ name: "Variant of", value: settingsOf(main).name, inline: true });
     if (recolourable(id)) fields.push({ name: "Recolourable", value: "Pick its colours in the wardrobe", inline: true });
-    cosmetic = { kind: "cape", png: cape.bytes, frames };
+    cosmetic = { kind: "cape", png: cape.bytes, frames, fps: settings.fps, smooth: !!settings.smooth };
   } else if (kind === "item") {
     const settings = itemSettings.get(id);
     const item = items.get(id);
@@ -1620,7 +1630,7 @@ async function announcement(kind, id) {
     title,
     color: 0x9b5cf6,
     fields,
-    image: { url: "attachment://render.png" },
+    image: { url: `attachment://${renderName(render)}` },
     ...(thumb ? { thumbnail: { url: "attachment://texture.png" } } : {}),
     footer: discordFooter(skinName),
     timestamp: new Date().toISOString(),
@@ -1633,11 +1643,14 @@ async function postAnnouncement(kind, id) {
   console.log(`Discord: announced ${kind} ${id}`);
 }
 
-// Posts one embed with its picture (render.png) and, if any, thumbnail (texture.png).
+const renderName = (render) => (render.type === "image/gif" ? "render.gif" : "render.png");
+
+// Posts one embed with its picture (render.png, or render.gif when animated) and, if any,
+// thumbnail (texture.png).
 async function sendToDiscord({ embed, render, thumb }) {
   const form = new FormData();
   form.append("payload_json", JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }));
-  form.append("files[0]", new Blob([render], { type: "image/png" }), "render.png");
+  form.append("files[0]", new Blob([render.data], { type: render.type }), renderName(render));
   if (thumb) form.append("files[1]", new Blob([thumb], { type: "image/png" }), "texture.png");
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(DISCORD_WEBHOOK_URL, { method: "POST", body: form, signal: AbortSignal.timeout(30_000) });
@@ -1731,8 +1744,8 @@ async function adminRender(req, res) {
   if ((kind !== "cape" && kind !== "item") || !CAPE_ID_RE.test(id)) return send(res, 400, { error: "bad kind or id" });
   if (kind === "cape" ? !capes.has(id) : !itemComplete(id)) return send(res, 404, { error: `no ${kind} ${id}` });
   const { render } = await announcement(kind, id);
-  res.writeHead(200, { "Content-Type": "image/png", "Content-Length": render.length, "Cache-Control": "no-store" });
-  return res.end(render);
+  res.writeHead(200, { "Content-Type": render.type, "Content-Length": render.data.length, "Cache-Control": "no-store" });
+  return res.end(render.data);
 }
 
 async function admin(req, res, path, ip) {

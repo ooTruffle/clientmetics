@@ -73,6 +73,11 @@ A cape is a PNG in the vanilla cape layout: 64x32, or any multiple of it (128x64
 For an animated cape, stack the frames top to bottom (a 128x256 PNG is four 128x64 frames).
 At most 2048 wide, 64 frames and 2 MB.
 
+Capes are drawn as sharp pixels, like the game's own. Turn on **Smooth** for soft or glowing art
+(neon, gradients): it's drawn blended between pixels instead (linear filtering), so it looks smooth
+up close without a bigger PNG, and its Discord pictures are drawn the same way. Leave pixel art
+sharp. Mod versions before this draw every cape sharp.
+
 A cape can have **variants** (other colours of it, say): each is a cape of its own, with its own PNG,
 name, frames per second and **Enabled** switch, but it goes by its main cape's access, and the
 wardrobe shows the cape and its variants as one card, with an icon for each down its side (and a
@@ -109,7 +114,7 @@ From there you can:
 - upload a cape (drag in a PNG) with a preview of its front and each frame, and **Preview on a player**:
   a 3D player wearing it that you can turn by dragging, standing or walking (also on every cape below). The player
   wears ootruffle's skin; type another Minecraft name under it to use theirs (the page remembers it)
-- set its name in the wardrobe and its frames per second
+- set its name in the wardrobe and its frames per second, and turn **Smooth** on for soft art
 - turn **Enabled** off to hide it from everyone without deleting it
 - turn **Anyone can use it** on, or list **allowed players** by Minecraft name or UUID
 - see who's wearing it (green dot: online now), replace its PNG, or delete it
@@ -135,6 +140,7 @@ export CLIENTMETICS_SERVER=https://clientmetics.fluffykiwi.net  # the default
 
 node upload-cape.mjs kiwi.png --name "Kiwi" --allow Notch --allow <uuid>
 node upload-cape.mjs sparkle.png --fps 12 --anyone
+node upload-cape.mjs neon.png --fps 16 --smooth --anyone   # --sharp turns it off with --edit
 node upload-cape.mjs --edit kiwi --disallow Notch --disable
 node upload-cape.mjs --delete kiwi
 node upload-cape.mjs --list
@@ -214,7 +220,9 @@ cosmetic there: its name, type, slot and who can wear it ("Anyone with Clientmet
 allowed players, never their names), with a picture of `DISCORD_SKIN`'s player wearing it from the
 front and the back. The picture is drawn on the server (`render.mjs`, no dependencies) the way the
 mod places it: capes, elytras, Blockbench and OBJ models. The bell collar and ArkoShark Plush are
-drawn by the mod's own code, so their posts show the player and the texture instead.
+drawn by the mod's own code, so their posts show the player and the texture instead. An animated
+cape's picture is a looping GIF, drawn once per frame at the cape's fps (a 48-frame cape takes a few
+seconds to draw); GIF has no soft see-through, so the edges and the shadow are dithered.
 
 If `DISCORD_SKIN`'s player uses the Feminine (Female) Gender Mod with cloud sync on, the picture has
 their breasts too, as that mod draws them at rest: size, offsets and cleavage come from its public
@@ -295,7 +303,7 @@ The mod uses `https://clientmetics.fluffykiwi.net` (`RecolourApi.DEFAULT_URL`); 
 | `POST /admin/items/delete` (Basic or Bearer) | `{ id }` | same as `GET /admin/items` |
 | `POST /admin/resolve` (Basic or Bearer) | `{ player: name \| uuid }` | `{ uuid, name }`, from Mojang |
 | `POST /admin/skin` (Basic or Bearer) | `{ player: name \| uuid }` | `{ name, slim, png: base64 \| null }`, their skin from Mojang (null: the default), kept 10 minutes |
-| `GET /admin/render?kind=cape\|item&id=<id>` (Basic or Bearer) | | the PNG a Discord post of it has |
+| `GET /admin/render?kind=cape\|item&id=<id>` (Basic or Bearer) | | the picture a Discord post of it has: a PNG, or a GIF for an animated cape |
 | `POST /admin/announce` (Basic or Bearer) | `{ kind: "cape" \| "item", id }` | `{ ok: true }` once it's posted to Discord (again, if it was before) |
 | `POST /admin/discord/test` (Basic or Bearer) | `{}` | `{ ok: true }` once a test message is posted |
 | `POST /admin/discord/post-all` (Basic or Bearer) | `{}` | `{ queued: n }`: every cape and cosmetic that's on, being posted one after another |
@@ -303,7 +311,7 @@ The mod uses `https://clientmetics.fluffykiwi.net` (`RecolourApi.DEFAULT_URL`); 
 The sync takes `cape: id | null`, your pick, sent with your colours (ignored unless you may use
 it). Its response also has `capes: { uuid: cape }` for the players looked up, `cape` (yours, or
 `null`) and `available: [cape]`, the capes you may pick, where a cape is `{ id, name, hash, fps }`
-and `hash` is the PNG's SHA-256. The mod downloads it from
+(plus `smooth: true` for a smooth cape, among others) and `hash` is the PNG's SHA-256. The mod downloads it from
 `/v1/capes/<id>.png`, checks the hash and keeps it in `config/clientmetics/server-capes/`.
 
 The sync also takes `items: [id]`, your picks (sent with your colours; kept only where you may

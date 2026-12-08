@@ -62,55 +62,128 @@ public final class Cloaks {
         if (!config.showCloaks) {
             return null;
         }
-        // A cape the Clientmetics server gives this player beats every client's cape.
-        final RecolourApi.Cape server = PreviewRenderer.isPreviewing() ? null : Recolours.serverCape(uuid);
-        if (server != null) {
-            return Textures.get(ServerCapes.path(server, uuid), Textures.Kind.CLOAK);
-        }
-        final String badlion = config.badlionOn() && !PreviewRenderer.isPreviewing()
-                ? BadlionCosmeticManager.cape(uuid) : null;
-        if (badlion != null) {
-            return Textures.get(badlion, Textures.Kind.CLOAK);
-        }
-        if (catalog != null && config.lunarOn()) {
-            for (EquippedCosmetic cosmetic : PreviewRenderer.outfitFor(uuid)) {
-                final Catalog.Entry entry = catalog.entry(cosmetic.id);
-                if (entry != null && "cloak".equals(entry.category)) {
-                    return Textures.get(entry.resource, Textures.Kind.CLOAK, Recolours.colour(uuid, "lunar:" + cosmetic.id));
-                }
-            }
-        }
-        final DawnCatalog dawnCatalog = config.dawnOn() ? DawnCatalog.get() : null;
-        final java.util.Collection<String> dawn = dawnCatalog == null ? null : PreviewRenderer.dawnOutfitFor(uuid);
-        if (dawn != null) {
-            for (String slug : dawn) {
-                final DawnCatalog.Entry entry = dawnCatalog.entry(slug);
-                if (entry != null && "cape".equals(entry.type) && entry.hasReadableTexture()) {
-                    return Textures.get(DawnFiles.PREFIX + entry.texture, Textures.Kind.CLOAK,
-                            Recolours.colour(uuid, "dawn:" + slug));
-                }
-            }
-        }
-        final String essential = essentialCapeTexture(uuid);
-        if (essential != null) {
-            final EssentialCatalog.Entry cape = essentialCape(PreviewRenderer.essentialOutfitFor(uuid));
-            return Textures.get(essential, Textures.Kind.CLOAK, cape == null ? -1 : Recolours.colour(uuid, "essential:" + cape.id));
-        }
-        // Velo capes: not while a wardrobe preview overrides the outfit (Velo has no wardrobe here).
-        final String velo = config.veloOn() && !PreviewRenderer.isPreviewing() ? VeloCosmeticManager.cape(uuid) : null;
-        if (velo != null) {
-            return Textures.get(velo, Textures.Kind.CLOAK);
+        // A cape the Clientmetics server gives this player beats every client's cape. Each client
+        // that has a cape for the player wins outright, even while its texture is still loading.
+        // Tried one at a time: a lookup can start loading assets, so stop at the first cape.
+        Pick pick = serverPick(uuid);
+        if (pick == null) pick = badlionPick(uuid);
+        if (pick == null) pick = lunarPick(uuid, catalog);
+        if (pick == null) pick = dawnPick(uuid);
+        if (pick == null) pick = essentialPick(uuid);
+        if (pick == null) pick = veloPick(uuid);
+        if (pick != null) {
+            return pick.texture();
         }
         if (PreviewRenderer.isRendering() || hasLabyModelCape(uuid)) {
             return null;
         }
-        final String labymod = LabyModCosmeticManager.cape(uuid);
+        final Pick labymod = labyModPick(uuid);
         if (labymod != null) {
-            return Textures.get(labymod, Textures.Kind.CLOAK, Recolours.colour(uuid, Recolours.labyModKey(0)));
+            return labymod.texture();
         }
+        final Pick aurora = auroraPick(uuid);
+        return aurora == null ? null : aurora.texture();
+    }
+
+    /** One client's cape for a player: where its texture is, and the colour picked for it (-1 for none). */
+    private record Pick(String client, String path, int colour) {
+        ResourceLocation texture() {
+            return Textures.get(path, Textures.Kind.CLOAK, colour);
+        }
+    }
+
+    /** A client's cape for a player, for listing (see {@link #clientCapes}). */
+    public record ClientCape(String client, ResourceLocation texture) {}
+
+    /**
+     * Every enabled client's cape for this player, in the order {@link #capeFor} tries them (so the
+     * first is the one shown), for PolyPlus's Capes page. Capes whose texture is still loading are
+     * left out. Wardrobe previews and LabyMod's 3D capes aren't included. Render thread only.
+     */
+    public static java.util.List<ClientCape> clientCapes(UUID uuid) {
+        final java.util.List<ClientCape> capes = new java.util.ArrayList<>();
+        final Config config = Config.get();
+        if (!config.enabled || !config.showCloaks || uuid == null || ServerItemRenderer.wearsElytra(uuid)) {
+            return capes;
+        }
+        final Pick[] picks = {serverPick(uuid), badlionPick(uuid), lunarPick(uuid, Catalog.get()), dawnPick(uuid),
+                essentialPick(uuid), veloPick(uuid), hasLabyModelCape(uuid) ? null : labyModPick(uuid), auroraPick(uuid)};
+        for (Pick pick : picks) {
+            if (pick == null) {
+                continue;
+            }
+            final ResourceLocation texture = pick.texture();
+            if (texture != null) {
+                capes.add(new ClientCape(pick.client(), texture));
+            }
+        }
+        return capes;
+    }
+
+    private static Pick serverPick(UUID uuid) {
+        final RecolourApi.Cape server = PreviewRenderer.isPreviewing() ? null : Recolours.serverCape(uuid);
+        return server == null ? null : new Pick("Clientmetics", ServerCapes.path(server, uuid), -1);
+    }
+
+    private static Pick badlionPick(UUID uuid) {
+        final String badlion = Config.get().badlionOn() && !PreviewRenderer.isPreviewing()
+                ? BadlionCosmeticManager.cape(uuid) : null;
+        return badlion == null ? null : new Pick("Badlion", badlion, -1);
+    }
+
+    private static Pick lunarPick(UUID uuid, Catalog catalog) {
+        if (catalog == null || !Config.get().lunarOn()) {
+            return null;
+        }
+        for (EquippedCosmetic cosmetic : PreviewRenderer.outfitFor(uuid)) {
+            final Catalog.Entry entry = catalog.entry(cosmetic.id);
+            if (entry != null && "cloak".equals(entry.category)) {
+                return new Pick("Lunar", entry.resource, Recolours.colour(uuid, "lunar:" + cosmetic.id));
+            }
+        }
+        return null;
+    }
+
+    private static Pick dawnPick(UUID uuid) {
+        final DawnCatalog dawnCatalog = Config.get().dawnOn() ? DawnCatalog.get() : null;
+        final java.util.Collection<String> dawn = dawnCatalog == null ? null : PreviewRenderer.dawnOutfitFor(uuid);
+        if (dawn == null) {
+            return null;
+        }
+        for (String slug : dawn) {
+            final DawnCatalog.Entry entry = dawnCatalog.entry(slug);
+            if (entry != null && "cape".equals(entry.type) && entry.hasReadableTexture()) {
+                return new Pick("Dawn", DawnFiles.PREFIX + entry.texture, Recolours.colour(uuid, "dawn:" + slug));
+            }
+        }
+        return null;
+    }
+
+    private static Pick essentialPick(UUID uuid) {
+        final String essential = essentialCapeTexture(uuid);
+        if (essential == null) {
+            return null;
+        }
+        final EssentialCatalog.Entry cape = essentialCape(PreviewRenderer.essentialOutfitFor(uuid));
+        return new Pick("Essential", essential, cape == null ? -1 : Recolours.colour(uuid, "essential:" + cape.id));
+    }
+
+    /** Velo capes: not while a wardrobe preview overrides the outfit (Velo has no wardrobe here). */
+    private static Pick veloPick(UUID uuid) {
+        final String velo = Config.get().veloOn() && !PreviewRenderer.isPreviewing() ? VeloCosmeticManager.cape(uuid) : null;
+        return velo == null ? null : new Pick("Velo", velo, -1);
+    }
+
+    private static Pick labyModPick(UUID uuid) {
+        final String labymod = LabyModCosmeticManager.cape(uuid);
+        return labymod == null ? null : new Pick("LabyMod", labymod, Recolours.colour(uuid, Recolours.labyModKey(0)));
+    }
+
+    private static Pick auroraPick(UUID uuid) {
+        final Config config = Config.get();
         final String aurora = config.termsNoticeSeen && config.auroraOn() && !PreviewRenderer.isPreviewing()
                 ? AuroraCosmeticManager.cape(uuid) : null;
-        return aurora == null ? null : Textures.get(aurora, Textures.Kind.CLOAK);
+        return aurora == null ? null : new Pick("Aurora", aurora, -1);
     }
 
     /**

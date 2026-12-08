@@ -16,7 +16,21 @@ this mod is almost entirely sloped, pr's are accepted to clean up the code
   - cloaks replace the vanilla cape texture;
   - OBJ hats and bodywear attach to the head or body bone, using the `player` transforms from `hats.json` / `bodywear.json`;
   - GeckoLib items (pets, wings, suits, shoes, GeckoLib hats) render with GeckoLib's conventions and a built-in Molang interpreter that also loads Lunar's `functions.molang`.
-- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.4`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
+- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.5`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
+
+## Signing in
+
+Each service needs one Mojang session join per sign-in, and Mojang rate-limits those, so they are
+sent a few seconds apart. Three things keep that off the join path:
+
+- **Sessions open from the title screen.** A service signs in as soon as the warning is accepted and
+  its catalogue is ready, not on the first tick in a world, so the queue is paid for while a menu is
+  up. Player tracking still starts when you join.
+- **Connections and tokens last.** The Lunar and Dawn connections are kept across world changes, and
+  their tokens are reused until they expire, so a server switch or a reconnect needs no new join.
+  (Essential already stays connected from the title screen.)
+- **One Dawn session with ClientTag.** If ClientTag is installed, its Dawn connection supplies Dawn
+  outfits too instead of this mod signing in a second time (see [ClientTag](#clienttag)).
 
 ## Essential cosmetics
 
@@ -162,7 +176,9 @@ If ClientTag is installed (found at runtime, not required):
 
 - players ClientTag already knows aren't on Lunar are not subscribed;
 - ClientTag users who only look like Lunar users are skipped, the same way ClientTag hides their Lunar icon;
-- Mojang session joins go through ClientTag's queue, so the two mods don't trip Mojang's rate limit together.
+- Mojang session joins go through ClientTag's queue, so the two mods don't trip Mojang's rate limit together;
+- Dawn outfits come from ClientTag's Dawn session, so both mods share one Dawn sign-in and connection.
+  Turn Dawn off in ClientTag's settings to have Clientmetics open its own.
 
 ## Wardrobe
 
@@ -314,7 +330,7 @@ Without OneConfig, edit `config/clientmetics/config.json` (read at startup):
 
 Once per launch (after the first-launch notice), the mod asks GitHub for the latest release of `ooTruffle/clientmetics`. If it's newer, you're offered it: as a OneConfig notification with OneConfig installed, otherwise on the title screen. **Update** downloads the release's jar into `config/clientmetics/update` (outside `mods`) and checks it against the SHA-256 GitHub lists for it; a release without one isn't offered. The new jar is installed when you close the game: a small helper process started from the new jar waits for the game to exit, puts it in `mods` and deletes the old jar. If the old jar can't be deleted, the new one is taken back out so two versions are never loaded, and the next exit tries again (see `config/clientmetics/update/update.log`).
 
-Nothing is installed without clicking **Update**. Turn the check off with `checkForUpdates` (**Check for Updates** on the Clientmetics page). It's off in dev runs and when the mod isn't a plain jar in a folder.
+Nothing is installed without clicking **Update**. Turn the check off with `checkForUpdates` (**Check for Updates** on the Clientmetics page). It's off in dev runs, when the mod isn't a plain jar in a folder, and whenever [ModUpdateChecker](https://github.com/ooTruffle/ModUpdateChecker) is installed (it handles Clientmetics updates instead).
 
 ## Build
 

@@ -105,7 +105,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     @Switch(title = "Download Missing Cosmetics", description = "Fetch cosmetic models and textures from Lunar's CDN when they aren't cached.", category = "Lunar")
     public boolean downloadMissingAssets = true;
 
-    @Switch(title = "Check for Updates", description = "Look for a newer Clientmetics on GitHub when the game starts, and offer to install it.", subcategory = "Advanced")
+    @Switch(title = "Check for Updates", description = "Look for a newer Clientmetics on GitHub when the game starts, and offer to install it. Always off while ModUpdateChecker is installed.", subcategory = "Advanced")
     public boolean checkForUpdates = true;
 
     @Switch(title = "Debug Logging", description = "Log every outfit and asset load.", subcategory = "Advanced")

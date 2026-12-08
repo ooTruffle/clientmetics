@@ -106,6 +106,8 @@ public final class Config {
         public String mask;
         /** Its icon colour on the wardrobe card ({@code #rrggbb}), or null for the average of its outside. */
         public String swatch;
+        /** Whether it's drawn with linear filtering instead of sharp pixels. */
+        public boolean smooth;
     }
 
     /** The other Clientmetics server cosmetics you picked (ids, one per slot). */

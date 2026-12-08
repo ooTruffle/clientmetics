@@ -16,7 +16,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import org.lwjgl.opengl.GL11;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ResourceLocation;
 
@@ -53,6 +55,8 @@ public final class Textures {
          * drawn at least {@code frametime * 50} ms after the last step, rather than by the clock.
          */
         boolean lunarStepped;
+        /** Drawn with linear filtering (blended between pixels) instead of sharp pixels. */
+        boolean smooth;
 
         Decoded(BufferedImage[] frames, int frameTimeTicks) {
             this.frames = frames;
@@ -183,6 +187,12 @@ public final class Textures {
             // textures come from Clientmetics.
             final ResourceLocation location = new ResourceLocation("clientmetics", "dynamic/" + nextId++);
             Minecraft.getMinecraft().getTextureManager().loadTexture(location, texture);
+            if (up.source.smooth) {
+                // Uploading set sharp (nearest) filtering, and nothing sets it again after.
+                GlStateManager.bindTexture(texture.getGlTextureId());
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            }
             up.frames[up.uploaded] = location;
             up.source.frames[up.uploaded] = null; // The pixels live on the GPU now.
             up.uploaded++;
