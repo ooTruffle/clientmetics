@@ -58,6 +58,18 @@ public final class OneConfigCompat {
         }
     }
 
+    /** Mirrors {@link com.ootruffle.clientmetics.Config#hideOthers} onto the OneConfig page. Does nothing without OneConfig. */
+    public static void setHideOthers(boolean hide) {
+        if (!active) {
+            return;
+        }
+        try {
+            ClientmeticsPage.setHideOthers(hide);
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("Couldn't update the OneConfig settings page: {}", t.toString());
+        }
+    }
+
     /** Opens OneConfig's mod list. Returns false (doing nothing) without OneConfig. */
     public static boolean openMods() {
         if (!active) {

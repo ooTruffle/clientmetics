@@ -212,7 +212,8 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
     /** The worn Essential cosmetics that are drawn and ship a skin mask: type shown, loaded, not hidden by armour. */
     private static List<GeoCosmetic> maskingCosmetics(AbstractClientPlayer player) {
         final Config config = Config.get();
-        if (!config.enabled || !config.essentialOn() || player.isInvisible()) {
+        if (!config.enabled || !config.essentialOn() || player.isInvisible()
+                || PreviewRenderer.hidesOther(player.getUniqueID())) {
             return java.util.Collections.emptyList();
         }
         final EssentialSnapshot snapshot = PreviewRenderer.essentialOutfitFor(player.getUniqueID());
@@ -248,6 +249,7 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
     public static GeoCosmetic torsoCover(AbstractClientPlayer player) {
         final Config config = Config.get();
         final EssentialSnapshot snapshot = config.enabled && config.essentialOn()
+                && !PreviewRenderer.hidesOther(player.getUniqueID())
                 ? PreviewRenderer.essentialOutfitFor(player.getUniqueID()) : null;
         final EssentialCatalog catalog = snapshot == null ? null : EssentialCatalog.get();
         if (catalog == null) {
@@ -380,6 +382,10 @@ public final class CosmeticRenderer implements LayerRenderer<AbstractClientPlaye
             }
             GlStateManager.color(1, 1, 1, 1);
             GlStateManager.disableBlend();
+        }
+        // Hiding other players' cosmetics keeps the Clientmetics ones above, and drops every other client's.
+        if (PreviewRenderer.hidesOther(player.getUniqueID())) {
+            return;
         }
         final List<LabyModCatalog.Item> labymod = labymodPreview != null ? labymodPreview.models()
                 : PreviewRenderer.isRendering() || Cloaks.hasBadlionCape(player.getUniqueID()) ? List.of()

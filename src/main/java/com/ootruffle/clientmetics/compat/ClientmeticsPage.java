@@ -34,6 +34,9 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     @Switch(title = "Show My Own Cosmetics", description = "Show your own equipped cosmetics in third person.", subcategory = "General")
     public boolean showOwn = true;
 
+    @Switch(title = "Hide Other Players' Cosmetics", description = "Hide other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod, Badlion, Velo, Aurora). Yours, and everyone's Clientmetics cosmetics, still show.", subcategory = "General")
+    public boolean hideOthers = false;
+
     @Switch(title = "Lunar Cosmetics", description = "Show the Lunar Client cosmetics other players have equipped. Off by itself in Lunar Client, which shows them already.", category = "Clients")
     public boolean lunar = true;
 
@@ -143,6 +146,11 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
                 }));
     }
 
+    /** Sets the page's Hide Other Players' Cosmetics switch (after /clientmetics hideothers), so a later sync keeps it. */
+    static void setHideOthers(boolean hide) {
+        INSTANCE.hideOthers = hide;
+    }
+
     /** Copies the page's values into {@link Config}, saving and reloading what changed. */
     static void sync() {
         final Config c = Config.get();
@@ -156,6 +164,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
                 || c.enabled != INSTANCE.enabled
                 || c.lunar != INSTANCE.lunar
                 || c.showOwn != INSTANCE.showOwn
+                || c.hideOthers != INSTANCE.hideOthers
                 || c.dawn != INSTANCE.dawn
                 || c.essential != INSTANCE.essential
                 || c.velo != INSTANCE.velo
@@ -181,6 +190,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         c.enabled = INSTANCE.enabled;
         c.lunar = INSTANCE.lunar;
         c.showOwn = INSTANCE.showOwn;
+        c.hideOthers = INSTANCE.hideOthers;
         c.dawn = INSTANCE.dawn;
         c.essential = INSTANCE.essential;
         c.velo = INSTANCE.velo;
@@ -225,6 +235,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         enabled = c.enabled;
         lunar = c.lunar;
         showOwn = c.showOwn;
+        hideOthers = c.hideOthers;
         dawn = c.dawn;
         essential = c.essential;
         velo = c.velo;

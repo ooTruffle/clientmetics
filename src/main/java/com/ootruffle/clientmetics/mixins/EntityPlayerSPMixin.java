@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** {@code /lunarwardrobe}, {@code /dawnwardrobe}, {@code /essentialwardrobe} and {@code /labywardrobe}, and {@code /clientmetics cosmetics [player]} (each {@code /clientmetics} one also as {@code /cm}): handled on the client, never sent to the server. Works without OneConfig. */
+/** {@code /lunarwardrobe}, {@code /dawnwardrobe}, {@code /essentialwardrobe} and {@code /labywardrobe}, {@code /clientmetics cosmetics [player]} and {@code /clientmetics hideothers [on|off]} (each {@code /clientmetics} one also as {@code /cm}): handled on the client, never sent to the server. Works without OneConfig. */
 @Mixin(EntityPlayerSP.class)
 public abstract class EntityPlayerSPMixin {
 
@@ -39,6 +39,16 @@ public abstract class EntityPlayerSPMixin {
             ci.cancel();
         } else if (m.equals("/clientmetics cosmetics") || m.startsWith("/clientmetics cosmetics ")) {
             com.ootruffle.clientmetics.cosmetic.CosmeticList.run(trimmed.substring("/clientmetics cosmetics".length()));
+            ci.cancel();
+        } else if (m.equals("/clientmetics hideothers") || m.startsWith("/clientmetics hideothers ")) {
+            final String arg = m.substring("/clientmetics hideothers".length()).trim();
+            final com.ootruffle.clientmetics.Config config = com.ootruffle.clientmetics.Config.get();
+            config.hideOthers = arg.equals("on") || (!arg.equals("off") && !config.hideOthers);
+            com.ootruffle.clientmetics.Config.save();
+            com.ootruffle.clientmetics.compat.OneConfigCompat.setHideOthers(config.hideOthers);
+            ((EntityPlayerSP) (Object) this).addChatMessage(new net.minecraft.util.ChatComponentText(config.hideOthers
+                    ? "\u00a7e[Clientmetics] \u00a77Other players' cosmetics from other clients hidden. Yours and Clientmetics cosmetics still show."
+                    : "\u00a7e[Clientmetics] \u00a77Other players' cosmetics shown again."));
             ci.cancel();
         }
     }

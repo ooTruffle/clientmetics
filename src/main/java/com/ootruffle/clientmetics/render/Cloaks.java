@@ -66,6 +66,10 @@ public final class Cloaks {
         // that has a cape for the player wins outright, even while its texture is still loading.
         // Tried one at a time: a lookup can start loading assets, so stop at the first cape.
         Pick pick = serverPick(uuid);
+        // Hiding other players' cosmetics: only a Clientmetics cape, no other client's.
+        if (PreviewRenderer.hidesOther(uuid)) {
+            return pick == null ? null : pick.texture();
+        }
         if (pick == null) pick = badlionPick(uuid);
         if (pick == null) pick = lunarPick(uuid, catalog);
         if (pick == null) pick = dawnPick(uuid);
@@ -104,6 +108,14 @@ public final class Cloaks {
         final java.util.List<ClientCape> capes = new java.util.ArrayList<>();
         final Config config = Config.get();
         if (!config.enabled || !config.showCloaks || uuid == null || ServerItemRenderer.wearsElytra(uuid)) {
+            return capes;
+        }
+        if (PreviewRenderer.hidesOther(uuid)) {
+            final Pick server = serverPick(uuid);
+            final ResourceLocation texture = server == null ? null : server.texture();
+            if (texture != null) {
+                capes.add(new ClientCape(server.client(), texture));
+            }
             return capes;
         }
         final Pick[] picks = {serverPick(uuid), badlionPick(uuid), lunarPick(uuid, Catalog.get()), dawnPick(uuid),
@@ -194,7 +206,7 @@ public final class Cloaks {
     public static boolean hasBadlionCape(UUID uuid) {
         final Config config = Config.get();
         return config.enabled && config.badlionOn() && config.showCloaks && uuid != null
-                && !PreviewRenderer.isRendering()
+                && !PreviewRenderer.isRendering() && !PreviewRenderer.hidesOther(uuid)
                 && !hasServerCape(uuid) && BadlionCosmeticManager.capeCosmetic(uuid) != null;
     }
 
@@ -260,6 +272,10 @@ public final class Cloaks {
         // A server cape owns the slot too: no flash of the Minecraft cape while it downloads.
         if (hasServerCape(uuid)) {
             return true;
+        }
+        // Hiding other players' cosmetics: past a Clientmetics cape, they keep their Minecraft cape.
+        if (PreviewRenderer.hidesOther(uuid)) {
+            return false;
         }
         // A Badlion cape owns the slot: don't fall back to the vanilla cape while it loads.
         if (hasBadlionCape(uuid)) {

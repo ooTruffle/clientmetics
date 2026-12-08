@@ -153,6 +153,23 @@ public final class PreviewRenderer {
         }
     }
 
+    /**
+     * Whether this player's cosmetics from other clients (Lunar, Dawn, Essential, LabyMod, Badlion,
+     * Velo, Aurora) are hidden because {@link com.ootruffle.clientmetics.Config#hideOthers} is on and
+     * they aren't you. Clientmetics' own cosmetics and capes still show. Never inside a wardrobe preview. Render thread.
+     */
+    public static boolean hidesOther(UUID uuid) {
+        if (uuid == null || rendering || !com.ootruffle.clientmetics.Config.get().hideOthers) {
+            return false;
+        }
+        final Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer != null && uuid.equals(mc.thePlayer.getUniqueID())) {
+            return false;
+        }
+        final com.mojang.authlib.GameProfile profile = mc.getSession() == null ? null : mc.getSession().getProfile();
+        return profile == null || !uuid.equals(profile.getId());
+    }
+
     /** Whether a preview with an outfit override is being drawn (armor shouldn't hide cosmetics in previews). */
     public static boolean isPreviewing() {
         return override != null;

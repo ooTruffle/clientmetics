@@ -16,7 +16,7 @@ this mod is almost entirely sloped, pr's are accepted to clean up the code
   - cloaks replace the vanilla cape texture;
   - OBJ hats and bodywear attach to the head or body bone, using the `player` transforms from `hats.json` / `bodywear.json`;
   - GeckoLib items (pets, wings, suits, shoes, GeckoLib hats) render with GeckoLib's conventions and a built-in Molang interpreter that also loads Lunar's `functions.molang`.
-- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.6`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
+- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.7`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
 
 ## Signing in
 
@@ -184,6 +184,8 @@ If ClientTag is installed (found at runtime, not required):
 
 `/clientmetics cosmetics [player]` (or `/cm cosmetics [player]`) lists every cosmetic the mod knows a player is wearing, one line each: the client it's from, its slot, its name and its id. With no name it lists yours. The player is looked up in the world, then the tab list; a UUID works too. The same list is written to the log, so a cosmetic that draws wrong can be found and reported by its id. It only shows what's already been received for that player and never fetches anything, so a player out of range (or still loading) shows none. Velo, LabyMod and Aurora capes have no names, so their texture or id is shown instead.
 
+`/clientmetics hideothers` (or `/cm hideothers`) toggles hiding other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod, Badlion, Velo, Aurora). Your own cosmetics, and everyone's Clientmetics cosmetics and capes, still show; add `on` or `off` to set it directly. Wardrobe previews still draw. With OneConfig it's the **Hide Other Players' Cosmetics** switch on the Clientmetics page.
+
 Every `/clientmetics` subcommand also works as `/cm` (for example `/cm wardrobe dawn`). Only the mod's own subcommands are taken; any other `/cm` still goes to the server.
 
 ## Wardrobe
@@ -320,6 +322,7 @@ Without OneConfig, edit `config/clientmetics/config.json` (read at startup):
 | `badlion` | `true` | Show Badlion cosmetics (capes) and the Badlion outfit tab (its cape card toggles your cape locally) |
 | `aurora` | `false` | Show Aurora Client capes using public UUID lookups |
 | `showOwn` | `true` | Your own outfit in third person |
+| `hideOthers` | `false` | Hide other players' cosmetics and capes from other clients; yours and everyone's Clientmetics cosmetics still show (also `/clientmetics hideothers [on\|off]`) |
 | `showCloaks`, `showHats`, `showBodywear`, `showGeckolib` | `true` | Per type |
 | `overPolyPlusCapes` | `false` | With PolyPlus 2.6+, show Clientmetics cloaks over PolyPlus capes (and anything else PolyPlus ranks above Clientmetics) |
 | `animate` | `true` | GeckoLib animations |

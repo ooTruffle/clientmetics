@@ -177,6 +177,12 @@ public final class Config {
     public boolean checkForUpdates = true;
     /** Show your own equipped cosmetics in third person. */
     public boolean showOwn = true;
+    /**
+     * Hide other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod,
+     * Badlion, Velo, Aurora). Your own, and everyone's Clientmetics cosmetics, still show, as do
+     * wardrobe previews.
+     */
+    public boolean hideOthers = false;
     public boolean showCloaks = true;
     /**
      * With PolyPlus 2.6+, show a Clientmetics cloak even when the player has a PolyPlus cape (or
