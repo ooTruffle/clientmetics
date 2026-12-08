@@ -8,13 +8,19 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** {@code /lunarwardrobe}, {@code /dawnwardrobe}, {@code /essentialwardrobe} and {@code /labywardrobe}: handled on the client, never sent to the server. Works without OneConfig. */
+/** {@code /lunarwardrobe}, {@code /dawnwardrobe}, {@code /essentialwardrobe} and {@code /labywardrobe}, and {@code /clientmetics cosmetics [player]} (each {@code /clientmetics} one also as {@code /cm}): handled on the client, never sent to the server. Works without OneConfig. */
 @Mixin(EntityPlayerSP.class)
 public abstract class EntityPlayerSPMixin {
 
     @Inject(method = "sendChatMessage", at = @At("HEAD"), cancellable = true)
     private void clientmetics$wardrobeCommand(String message, CallbackInfo ci) {
-        final String m = message.trim().toLowerCase(Locale.ROOT);
+        String trimmed = message.trim();
+        // "/cm ..." is short for "/clientmetics ...". Only the subcommands below are taken; anything
+        // else (a server's own /cm, say) still goes to the server.
+        if (trimmed.toLowerCase(Locale.ROOT).startsWith("/cm ")) {
+            trimmed = "/clientmetics" + trimmed.substring("/cm".length());
+        }
+        final String m = trimmed.toLowerCase(Locale.ROOT);
         if (m.equals("/lunarwardrobe") || m.equals("/clientmetics wardrobe")) {
             Clientmetics.openWardrobe();
             ci.cancel();
@@ -30,6 +36,9 @@ public abstract class EntityPlayerSPMixin {
         } else if (m.equals("/clientmetics essential") || m.equals("/essentialdebug")) {
             // Prints what Essential support actually has, so a log answers "why is this empty?".
             com.ootruffle.clientmetics.cosmetic.EssentialDiagnostics.report();
+            ci.cancel();
+        } else if (m.equals("/clientmetics cosmetics") || m.startsWith("/clientmetics cosmetics ")) {
+            com.ootruffle.clientmetics.cosmetic.CosmeticList.run(trimmed.substring("/clientmetics cosmetics".length()));
             ci.cancel();
         }
     }
