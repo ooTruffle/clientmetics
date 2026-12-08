@@ -16,7 +16,7 @@ this mod is almost entirely sloped, pr's are accepted to clean up the code
   - cloaks replace the vanilla cape texture;
   - OBJ hats and bodywear attach to the head or body bone, using the `player` transforms from `hats.json` / `bodywear.json`;
   - GeckoLib items (pets, wings, suits, shoes, GeckoLib hats) render with GeckoLib's conventions and a built-in Molang interpreter that also loads Lunar's `functions.molang`.
-- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.5`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
+- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.6`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
 
 ## Signing in
 
@@ -179,6 +179,12 @@ If ClientTag is installed (found at runtime, not required):
 - Mojang session joins go through ClientTag's queue, so the two mods don't trip Mojang's rate limit together;
 - Dawn outfits come from ClientTag's Dawn session, so both mods share one Dawn sign-in and connection.
   Turn Dawn off in ClientTag's settings to have Clientmetics open its own.
+
+## Listing a player's cosmetics
+
+`/clientmetics cosmetics [player]` (or `/cm cosmetics [player]`) lists every cosmetic the mod knows a player is wearing, one line each: the client it's from, its slot, its name and its id. With no name it lists yours. The player is looked up in the world, then the tab list; a UUID works too. The same list is written to the log, so a cosmetic that draws wrong can be found and reported by its id. It only shows what's already been received for that player and never fetches anything, so a player out of range (or still loading) shows none. Velo, LabyMod and Aurora capes have no names, so their texture or id is shown instead.
+
+Every `/clientmetics` subcommand also works as `/cm` (for example `/cm wardrobe dawn`). Only the mod's own subcommands are taken; any other `/cm` still goes to the server.
 
 ## Wardrobe
 
