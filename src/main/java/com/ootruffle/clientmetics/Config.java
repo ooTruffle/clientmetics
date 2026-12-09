@@ -189,6 +189,12 @@ public final class Config {
      * any cape PolyPlus ranks above Clientmetics). Off: PolyPlus's cape order decides.
      */
     public boolean overPolyPlusCapes = false;
+    /**
+     * Which client's cape to show on you when several have one (Clientmetics, Badlion, Lunar, Dawn,
+     * Essential, Velo, LabyMod, Aurora), picked with Equip on PolyPlus's Capes page. Empty: the
+     * usual order. Only affects your own player.
+     */
+    public String preferredCapeClient = "";
     public boolean showHats = true;
     public boolean showBodywear = true;
     public boolean showGeckolib = true;

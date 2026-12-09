@@ -186,7 +186,7 @@ If ClientTag is installed (found at runtime, not required):
 
 `/clientmetics hideothers` (or `/cm hideothers`) toggles hiding other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod, Badlion, Velo, Aurora). Your own cosmetics, and everyone's Clientmetics cosmetics and capes, still show; add `on` or `off` to set it directly. Wardrobe previews still draw. With OneConfig it's the **Hide Other Players' Cosmetics** switch on the Clientmetics page.
 
-Every `/clientmetics` subcommand also works as `/cm` (for example `/cm wardrobe dawn`). Only the mod's own subcommands are taken; any other `/cm` still goes to the server.
+Every `/clientmetics` subcommand also works as `/cm` (for example `/cm wardrobe dawn`). Without OneConfig only the mod's own subcommands are taken and any other `/cm` still goes to the server; with OneConfig, `/cm` (like `/clientmetics`) is the mod's command, and on its own opens the settings page.
 
 ## Wardrobe
 
@@ -325,6 +325,7 @@ Without OneConfig, edit `config/clientmetics/config.json` (read at startup):
 | `hideOthers` | `false` | Hide other players' cosmetics and capes from other clients; yours and everyone's Clientmetics cosmetics still show (also `/clientmetics hideothers [on\|off]`) |
 | `showCloaks`, `showHats`, `showBodywear`, `showGeckolib` | `true` | Per type |
 | `overPolyPlusCapes` | `false` | With PolyPlus 2.6+, show Clientmetics cloaks over PolyPlus capes (and anything else PolyPlus ranks above Clientmetics) |
+| `preferredCapeClient` | `""` | Which client's cape shows on you when several have one, set with Equip on PolyPlus's Capes page. Empty: the usual order |
 | `animate` | `true` | GeckoLib animations |
 | `maxPlayers` | `200` | Nearest players subscribed |
 | `debug` | `false` | Log pushes and asset loads |

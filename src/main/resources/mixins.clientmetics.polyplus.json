@@ -11,6 +11,7 @@
     "PolyPlusCapeProviderMixin",
     "PolyPlusCapeResolverMixin",
     "PolyPlusCapeSourcesMixin",
-    "PolyPlusCapesPageMixin"
+    "PolyPlusCapesPageMixin",
+    "PolyPlusWardrobeActionsMixin"
   ]
 }

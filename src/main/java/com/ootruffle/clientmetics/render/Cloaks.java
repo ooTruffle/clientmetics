@@ -70,6 +70,9 @@ public final class Cloaks {
         if (PreviewRenderer.hidesOther(uuid)) {
             return pick == null ? null : pick.texture();
         }
+        // Your own pick of client (Equip on PolyPlus's Capes page) wins if that client has a cape for you.
+        final Pick preferred = preferredPick(uuid, catalog);
+        if (preferred != null) pick = preferred;
         if (pick == null) pick = badlionPick(uuid);
         if (pick == null) pick = lunarPick(uuid, catalog);
         if (pick == null) pick = dawnPick(uuid);
@@ -130,6 +133,29 @@ public final class Cloaks {
             }
         }
         return capes;
+    }
+
+    /** The cape from the client you picked to show on you, or null (none picked, not you, or it has none). */
+    private static Pick preferredPick(UUID uuid, Catalog catalog) {
+        final String preferred = Config.get().preferredCapeClient;
+        if (preferred == null || preferred.isEmpty() || !uuid.equals(localPlayer())) {
+            return null;
+        }
+        return switch (preferred) {
+            case "Badlion" -> badlionPick(uuid);
+            case "Lunar" -> lunarPick(uuid, catalog);
+            case "Dawn" -> dawnPick(uuid);
+            case "Essential" -> essentialPick(uuid);
+            case "Velo" -> veloPick(uuid);
+            case "LabyMod" -> hasLabyModelCape(uuid) ? null : labyModPick(uuid);
+            case "Aurora" -> auroraPick(uuid);
+            default -> null;
+        };
+    }
+
+    private static UUID localPlayer() {
+        final net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getMinecraft();
+        return minecraft == null || minecraft.getSession() == null ? null : minecraft.getSession().getProfile().getId();
     }
 
     private static Pick serverPick(UUID uuid) {

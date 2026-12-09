@@ -132,18 +132,54 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         // Start from config.json, so settings made before OneConfig was installed carry over.
         INSTANCE.copyFrom(Config.get());
         INSTANCE.preload();
-        CommandManager.INSTANCE.register(withWardrobe(ScreensKt.addDefaultCommand(INSTANCE, "clientmetics")));
+        // OneConfig takes these before EntityPlayerSPMixin sees them, so every subcommand it handles
+        // without OneConfig has to be here too. /cm is short for /clientmetics.
+        CommandManager.INSTANCE.register(withSubcommands(ScreensKt.addDefaultCommand(INSTANCE, "clientmetics")));
+        CommandManager.INSTANCE.register(withSubcommands(ScreensKt.addDefaultCommand(INSTANCE, "cm")));
         sync();
     }
 
-    /** Adds {@code wardrobe} to /clientmetics. Generic because the command source type is OneConfig's. */
-    private static <S> com.mojang.brigadier.builder.LiteralArgumentBuilder<S> withWardrobe(
+    /**
+     * Adds {@code wardrobe [dawn|essential|labymod]}, {@code cosmetics [player]} and {@code essential}
+     * to a root command. Generic because the command source type is OneConfig's.
+     */
+    private static <S> com.mojang.brigadier.builder.LiteralArgumentBuilder<S> withSubcommands(
             com.mojang.brigadier.builder.LiteralArgumentBuilder<S> root) {
-        return root.then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("wardrobe")
-                .executes(context -> {
-                    Clientmetics.openWardrobe();
-                    return 1;
-                }));
+        return root
+                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("wardrobe")
+                        .executes(context -> {
+                            Clientmetics.openWardrobe();
+                            return 1;
+                        })
+                        .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("dawn").executes(context -> {
+                            Clientmetics.openDawnWardrobe();
+                            return 1;
+                        }))
+                        .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("essential").executes(context -> {
+                            Clientmetics.openEssentialWardrobe();
+                            return 1;
+                        }))
+                        .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("labymod").executes(context -> {
+                            Clientmetics.openLabyModWardrobe();
+                            return 1;
+                        })))
+                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("cosmetics")
+                        .executes(context -> {
+                            com.ootruffle.clientmetics.cosmetic.CosmeticList.run("");
+                            return 1;
+                        })
+                        .then(com.mojang.brigadier.builder.RequiredArgumentBuilder.<S, String>argument("player",
+                                        com.mojang.brigadier.arguments.StringArgumentType.word())
+                                .executes(context -> {
+                                    com.ootruffle.clientmetics.cosmetic.CosmeticList.run(
+                                            com.mojang.brigadier.arguments.StringArgumentType.getString(context, "player"));
+                                    return 1;
+                                })))
+                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("essential")
+                        .executes(context -> {
+                            com.ootruffle.clientmetics.cosmetic.EssentialDiagnostics.report();
+                            return 1;
+                        }));
     }
 
     /** Sets the page's Hide Other Players' Cosmetics switch (after /clientmetics hideothers), so a later sync keeps it. */

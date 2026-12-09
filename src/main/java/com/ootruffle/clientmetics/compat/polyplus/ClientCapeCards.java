@@ -18,8 +18,8 @@ import org.polyfrost.polyplus.client.cosmetics.capes.CapeProvider;
  * One card per enabled Clientmetics client on PolyPlus 2.6's Capes page, in place of the single
  * card PolyPlus gives each cape provider (see {@code PolyPlusCapesPageMixin}). Each is a
  * {@code SourceCape} card, the kind PolyPlus uses for your Cosmetica capes: the client's name and a
- * 3D preview of you in that cape, marked equipped for the one Clientmetics shows. Clientmetics
- * isn't a cape source PolyPlus can equip from, so the cards' Equip button does nothing.
+ * 3D preview of you in that cape, marked equipped for the one Clientmetics shows. Equip picks
+ * which client's cape shows on you (see {@link #equip} and {@code PolyPlusWardrobeActionsMixin}).
  * <p>
  * PolyPlus's entry types are made reflectively (their constructors take 1.8.9's Identifier).
  */
@@ -32,6 +32,9 @@ public final class ClientCapeCards {
     private static MethodHandle ownedCape;
     private static MethodHandle sourceCape;
     private static MethodHandle note;
+    private static MethodHandle ownedProvider;
+    private static MethodHandle ownedName;
+    private static MethodHandle ownedEquipped;
     private static boolean ready;
 
     /** What the page was last built with, to tell when it's out of date. */
@@ -49,6 +52,9 @@ public final class ClientCapeCards {
                     MethodType.methodType(void.class, owned));
             note = lookup.findConstructor(Class.forName(PACKAGE + "gui.wardrobe.WardrobeEntry$Note"),
                     MethodType.methodType(void.class, String.class, String.class));
+            ownedProvider = lookup.findVirtual(owned, "getProvider", MethodType.methodType(CapeProvider.class));
+            ownedName = lookup.findVirtual(owned, "getName", MethodType.methodType(String.class));
+            ownedEquipped = lookup.findVirtual(owned, "getEquipped", MethodType.methodType(boolean.class));
             ready = true;
         } catch (ReflectiveOperationException | RuntimeException e) {
             Clientmetics.LOGGER.warn("PolyPlus's Capes page changed; it'll show one Clientmetics card", e);
@@ -97,6 +103,36 @@ public final class ClientCapeCards {
             Clientmetics.LOGGER.warn("Couldn't add the Clientmetics cards to PolyPlus's Capes page", t);
             return entries;
         }
+    }
+
+    /**
+     * Equip on one of our cards: shows that client's cape on you (or, on the equipped card, goes
+     * back to the usual order). Returns false for other providers' capes, which PolyPlus handles.
+     */
+    public static boolean equip(Object cape, kotlin.jvm.functions.Function1<? super String, ?> onStatus) {
+        final CapeProvider ours = PolyPlusCapes.provider();
+        if (!ready || ours == null || cape == null) {
+            return false;
+        }
+        try {
+            if (ownedProvider.invoke(cape) != ours) {
+                return false;
+            }
+            final String client = (String) ownedName.invoke(cape);
+            final boolean equipped = (boolean) ownedEquipped.invoke(cape);
+            final com.ootruffle.clientmetics.Config config = com.ootruffle.clientmetics.Config.get();
+            // The Clientmetics server's cape already comes first in the usual order.
+            config.preferredCapeClient = equipped || "Clientmetics".equals(client) ? "" : client;
+            com.ootruffle.clientmetics.Config.save();
+            refreshIfChanged();
+            if (onStatus != null) {
+                onStatus.invoke(equipped ? "Showing your Clientmetics capes in the usual order."
+                        : "Showing your " + client + " cape.");
+            }
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("Couldn't equip the Clientmetics cape", t);
+        }
+        return true;
     }
 
     /** Asks PolyPlus to rebuild the Capes page if your client capes changed since it was built. */

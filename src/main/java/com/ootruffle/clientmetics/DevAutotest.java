@@ -45,6 +45,8 @@ public final class DevAutotest {
     private static final boolean SNEAK = DEV && "sneak".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     /** {@code CLIENTMETICS_AUTOTEST=minime}: Lunar's Mini Me balloon and hat (see {@link MiniMeAutotest}). */
     private static final boolean MINIME = DEV && "minime".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
+    /** {@code CLIENTMETICS_AUTOTEST=commands}: the chat commands, typed into chat (see {@link CommandAutotest}). */
+    private static final boolean COMMANDS = DEV && "commands".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     private static final boolean ESSENTIAL_COLOUR = DEV && "essential-colour".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     /** {@code CLIENTMETICS_AUTOTEST=badlion-outfit}: the Badlion wardrobe tab, with demo data and no network. */
     private static final boolean BADLION_OUTFIT = DEV && "badlion-outfit".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
@@ -92,6 +94,9 @@ public final class DevAutotest {
         }
         if (MINIME) {
             MiniMeAutotest.tick();
+        }
+        if (COMMANDS) {
+            CommandAutotest.tick();
         }
         if (VELO) {
             VeloAutotest.tick();
