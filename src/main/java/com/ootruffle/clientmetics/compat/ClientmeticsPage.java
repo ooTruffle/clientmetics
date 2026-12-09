@@ -140,7 +140,8 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     }
 
     /**
-     * Adds {@code wardrobe [dawn|essential|labymod]}, {@code cosmetics [player]} and {@code essential}
+     * Adds {@code wardrobe [dawn|essential|labymod]}, {@code cosmetics [player]}, {@code hideothers [on|off]}
+     * and {@code essential}
      * to a root command. Generic because the command source type is OneConfig's.
      */
     private static <S> com.mojang.brigadier.builder.LiteralArgumentBuilder<S> withSubcommands(
@@ -175,6 +176,19 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
                                             com.mojang.brigadier.arguments.StringArgumentType.getString(context, "player"));
                                     return 1;
                                 })))
+                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("hideothers")
+                        .executes(context -> {
+                            Clientmetics.hideOthersCommand("");
+                            return 1;
+                        })
+                        .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("on").executes(context -> {
+                            Clientmetics.hideOthersCommand("on");
+                            return 1;
+                        }))
+                        .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("off").executes(context -> {
+                            Clientmetics.hideOthersCommand("off");
+                            return 1;
+                        })))
                 .then(com.mojang.brigadier.builder.LiteralArgumentBuilder.<S>literal("essential")
                         .executes(context -> {
                             com.ootruffle.clientmetics.cosmetic.EssentialDiagnostics.report();

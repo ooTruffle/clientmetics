@@ -20,7 +20,7 @@ import net.minecraft.world.WorldType;
  */
 final class CommandAutotest {
 
-    private static final String[] COMMANDS = {"/clientmetics cosmetics", "/cm cosmetics %s"};
+    private static final String[] COMMANDS = {"/clientmetics cosmetics", "/cm cosmetics %s", "/cm hideothers on", "/clientmetics hideothers off"};
 
     private static int step;
     private static int ticks;

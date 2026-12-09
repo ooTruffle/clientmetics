@@ -82,6 +82,24 @@ public final class Clientmetics implements ModInitializer {
         openWardrobe = true;
     }
 
+    /**
+     * {@code /clientmetics hideothers [on|off]}: turns hiding other players' cosmetics from other
+     * clients on or off, or toggles it with no argument.
+     */
+    public static void hideOthersCommand(String argument) {
+        final String arg = argument == null ? "" : argument.trim().toLowerCase(java.util.Locale.ROOT);
+        final Config config = Config.get();
+        config.hideOthers = arg.equals("on") || (!arg.equals("off") && !config.hideOthers);
+        Config.save();
+        OneConfigCompat.setHideOthers(config.hideOthers);
+        final Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer != null) {
+            mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(config.hideOthers
+                    ? "§e[Clientmetics] §7Other players' cosmetics from other clients hidden. Yours and Clientmetics cosmetics still show."
+                    : "§e[Clientmetics] §7Other players' cosmetics shown again."));
+        }
+    }
+
     private static volatile boolean openLabyMod;
     private static volatile boolean openDawn;
     private static volatile boolean openEssential;
