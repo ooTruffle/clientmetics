@@ -137,6 +137,32 @@ Aurora session is kept in memory while the wardrobe is open.
 The vanilla cape renderer shows catalogue capes and their main animation as ordinary textures.
 Aurora's shader effects, wings, and emotes have no renderer here.
 
+## Gala Client capes
+
+Gala Client is a rebranded PolyPlus with its own backend (`galaclient.com`), so its cosmetics only
+show to other Gala users. Turn on **Gala Capes** on the **Clients** tab in OneConfig, or set
+`"gala": true` in `config/clientmetics/config.json`, to see them too.
+
+- **Signing in:** Gala's websocket needs an account token, so the mod signs in the way Gala does:
+  a Mojang session join, then `POST /account/login` with your username. Your Minecraft access
+  token only goes to Mojang. The token lasts two hours and is reused across reconnects and by the
+  wardrobe. Unlike Gala, the mod doesn't report your installed mods, OS or Java version.
+- **Who's sent:** in a world, the UUIDs of the nearest players (at most 512, and your own with
+  **Show My Own Cosmetics**) go to Gala over its websocket (`SubscribePlayers`). Gala answers with
+  each Gala user's equipped cosmetics and pushes changes after that. Leaving the world closes the
+  connection.
+- **Drawing:** only capes, through the vanilla cape layer like Lunar/Dawn/Velo capes. Each cape is
+  checked against the catalogue's SHA-256 before it's used. Animated capes (a `.sheet` of frames)
+  play at their own pace. Glow layers, hats, wings, backpacks, pets and emotes (Bedrock models)
+  aren't drawn yet, but `/cm cosmetics` lists them.
+- **Gala's own client:** if Gala Client itself is running (the `polyplus` mod named "Gala
+  Client"), it draws Gala cosmetics, so this source stays off.
+
+Open **Gala** under **Other Clients** in the wardrobe to see the cosmetics your Gala account owns.
+Click a card to put it in its slot, or click the equipped one to empty that slot. The change is
+saved with `PUT /cosmetics/player`, the call Gala's own wardrobe makes, so Gala users see it.
+Only capes have previews; the other types can still be equipped.
+
 ## Cosmetic colours
 
 Clientmetics users can pick a colour for supported Lunar, Dawn, Essential and LabyMod cosmetics they're wearing,
@@ -167,8 +193,9 @@ Each of those already draws its own cosmetics, so Clientmetics leaves that sourc
 - **Dawn Client** (Fabric mod `dawn`, or `feather`): Dawn cosmetics are off.
 - **Essential** installed: Essential cosmetics are off.
 - **Velo Client** (Fabric mod `velo-client`): Velo capes are off.
+- **Gala Client** (Fabric mod `polyplus` named "Gala Client"): Gala capes are off.
 
-With none of them, all four run. A source left to its client also drops out of the wardrobe; use that client's own wardrobe instead. `-Dclientmetics.hostClient=lunar,dawn,essential,velo` (any of them) pretends they are present, for testing.
+With none of them, all four run. A source left to its client also drops out of the wardrobe; use that client's own wardrobe instead. `-Dclientmetics.hostClient=lunar,dawn,essential,velo,gala` (any of them) pretends they are present, for testing.
 
 ## ClientTag
 
@@ -182,9 +209,9 @@ If ClientTag is installed (found at runtime, not required):
 
 ## Listing a player's cosmetics
 
-`/clientmetics cosmetics [player]` (or `/cm cosmetics [player]`) lists every cosmetic the mod knows a player is wearing, one line each: the client it's from, its slot, its name and its id. With no name it lists yours. The player is looked up in the world, then the tab list; a UUID works too. The same list is written to the log, so a cosmetic that draws wrong can be found and reported by its id. It only shows what's already been received for that player and never fetches anything, so a player out of range (or still loading) shows none. Velo, LabyMod and Aurora capes have no names, so their texture or id is shown instead.
+`/clientmetics cosmetics [player]` (or `/cm cosmetics [player]`) lists every cosmetic the mod knows a player is wearing, one line each: the client it's from, its slot, its name and its id. With no name it lists yours. The player is looked up in the world, then the tab list; a UUID works too. The same list is written to the log, so a cosmetic that draws wrong can be found and reported by its id. It only shows what's already been received for that player and never fetches anything, so a player out of range (or still loading) shows none. Velo, LabyMod and Aurora capes have no names, so their texture or id is shown instead. Gala cosmetics show their catalogue name once a Gala cape has been drawn (the catalogue is fetched then), and their id.
 
-`/clientmetics hideothers` (or `/cm hideothers`) toggles hiding other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod, Badlion, Velo, Aurora). Your own cosmetics, and everyone's Clientmetics cosmetics and capes, still show; add `on` or `off` to set it directly. Wardrobe previews still draw. With OneConfig it's the **Hide Other Players' Cosmetics** switch on the Clientmetics page.
+`/clientmetics hideothers` (or `/cm hideothers`) toggles hiding other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod, Badlion, Velo, Aurora, Gala). Your own cosmetics, and everyone's Clientmetics cosmetics and capes, still show; add `on` or `off` to set it directly. Wardrobe previews still draw. With OneConfig it's the **Hide Other Players' Cosmetics** switch on the Clientmetics page.
 
 Every `/clientmetics` subcommand also works as `/cm` (for example `/cm wardrobe dawn`). Without OneConfig only the mod's own subcommands are taken and any other `/cm` still goes to the server; with OneConfig, `/cm` (like `/clientmetics`) is the mod's command, and on its own opens the settings page.
 
@@ -321,6 +348,7 @@ Without OneConfig, edit `config/clientmetics/config.json` (read at startup):
 | `labymod` | `false` | Show LabyMod cosmetics and its wardrobe tab (opt-in) |
 | `badlion` | `true` | Show Badlion cosmetics (capes) and the Badlion outfit tab (its cape card toggles your cape locally) |
 | `aurora` | `false` | Show Aurora Client capes using public UUID lookups |
+| `gala` | `false` | Show Gala Client capes and the Gala wardrobe tab (signs in to Gala with a Mojang session join) |
 | `showOwn` | `true` | Your own outfit in third person |
 | `hideOthers` | `false` | Hide other players' cosmetics and capes from other clients; yours and everyone's Clientmetics cosmetics still show (also `/clientmetics hideothers [on\|off]`) |
 | `showCloaks`, `showHats`, `showBodywear`, `showGeckolib` | `true` | Per type |

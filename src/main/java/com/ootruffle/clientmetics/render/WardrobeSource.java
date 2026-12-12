@@ -105,6 +105,8 @@ public abstract class WardrobeSource {
     public static final WardrobeSource ESSENTIAL = new Essential();
     public static final WardrobeSource LABYMOD = new LabyMod();
     public static final WardrobeSource AURORA = new AuroraWardrobe();
+    /** Your Gala Client account's cosmetics (capes drawn; the rest equippable without a preview). */
+    public static final WardrobeSource GALA = new GalaWardrobe();
     public static final WardrobeSource LABYMOD_CATALOG = new LabyModCatalogPreview();
     /** Badlion's equipped outfit (read-only: Badlion doesn't expose what you own). */
     public static final WardrobeSource BADLION = new Badlion();
@@ -190,6 +192,9 @@ public abstract class WardrobeSource {
         }
         if (AURORA.available()) {
             out.add(AURORA);
+        }
+        if (GALA.available()) {
+            out.add(GALA);
         }
         if (BADLION.available()) {
             out.add(BADLION);

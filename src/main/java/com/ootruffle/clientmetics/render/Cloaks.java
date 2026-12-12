@@ -13,6 +13,7 @@ import com.ootruffle.clientmetics.cosmetic.BadlionCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.EquippedCosmetic;
 import com.ootruffle.clientmetics.cosmetic.LabyModCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.EssentialSnapshot;
+import com.ootruffle.clientmetics.cosmetic.GalaCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.Recolours;
 import com.ootruffle.clientmetics.cosmetic.VeloCosmeticManager;
 import com.ootruffle.clientmetics.model.GeoCosmetic;
@@ -28,7 +29,8 @@ import net.minecraft.util.ResourceLocation;
  * Dawn cloaks use the same 22x17 cape layout, so they go through the same path. Only the WebP
  * ones can be shown: most Dawn cloaks are animated AVIF, which Java can't decode.
  * <p>
- * Velo Client capes are 64x32-layout images (often animated GIFs) and go through the same path.
+ * Velo Client capes are 64x32-layout images (often animated GIFs) and go through the same path,
+ * as do Gala Client capes (PNGs, animated ones as a sheet of frames).
  */
 public final class Cloaks {
 
@@ -78,6 +80,7 @@ public final class Cloaks {
         if (pick == null) pick = dawnPick(uuid);
         if (pick == null) pick = essentialPick(uuid);
         if (pick == null) pick = veloPick(uuid);
+        if (pick == null) pick = galaPick(uuid);
         if (pick != null) {
             return pick.texture();
         }
@@ -122,7 +125,8 @@ public final class Cloaks {
             return capes;
         }
         final Pick[] picks = {serverPick(uuid), badlionPick(uuid), lunarPick(uuid, Catalog.get()), dawnPick(uuid),
-                essentialPick(uuid), veloPick(uuid), hasLabyModelCape(uuid) ? null : labyModPick(uuid), auroraPick(uuid)};
+                essentialPick(uuid), veloPick(uuid), galaPick(uuid), hasLabyModelCape(uuid) ? null : labyModPick(uuid),
+                auroraPick(uuid)};
         for (Pick pick : picks) {
             if (pick == null) {
                 continue;
@@ -149,6 +153,7 @@ public final class Cloaks {
             case "Velo" -> veloPick(uuid);
             case "LabyMod" -> hasLabyModelCape(uuid) ? null : labyModPick(uuid);
             case "Aurora" -> auroraPick(uuid);
+            case "Gala" -> galaPick(uuid);
             default -> null;
         };
     }
@@ -222,6 +227,14 @@ public final class Cloaks {
         final String aurora = config.termsNoticeSeen && config.auroraOn() && !PreviewRenderer.isPreviewing()
                 ? AuroraCosmeticManager.cape(uuid) : null;
         return aurora == null ? null : new Pick("Aurora", aurora, -1);
+    }
+
+    /** Gala capes: not while a wardrobe preview overrides the outfit (the Gala tab draws its own). */
+    private static Pick galaPick(UUID uuid) {
+        final Config config = Config.get();
+        final String gala = config.termsNoticeSeen && config.galaOn() && !PreviewRenderer.isPreviewing()
+                ? GalaCosmeticManager.cape(uuid) : null;
+        return gala == null ? null : new Pick("Gala", gala, -1);
     }
 
     /**

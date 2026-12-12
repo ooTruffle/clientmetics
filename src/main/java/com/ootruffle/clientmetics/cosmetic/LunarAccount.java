@@ -1,6 +1,7 @@
 package com.ootruffle.clientmetics.cosmetic;
 
 import com.ootruffle.clientmetics.Clientmetics;
+import com.ootruffle.clientmetics.Config;
 import com.ootruffle.clientmetics.asset.Catalog;
 import com.ootruffle.clientmetics.net.LunarSocket;
 import com.ootruffle.clientmetics.net.ProtoMessage;
@@ -120,6 +121,7 @@ public final class LunarAccount {
                     return;
                 }
                 state = withLocal(parseLogin(res));
+                logLoginShape(res, state);
                 final UUID self = com.ootruffle.clientmetics.platform.Game.get().sessionId();
                 if (self != null && !LocalUnlock.ENABLED) {
                     CosmeticManager.showOutfit(self, state.equipped); // So the preview shows it straight away.
@@ -305,6 +307,34 @@ public final class LunarAccount {
             }
         }
         return new ArrayList<>(owned);
+    }
+
+    /**
+     * Logs what Login returned when owned cosmetics don't match the catalogue (or with debug on):
+     * the field layout only, plus a few ids, never anything account-identifying.
+     */
+    private static void logLoginShape(ProtoMessage res, State loaded) {
+        final Catalog catalog = Catalog.get();
+        int known = 0;
+        final List<Integer> unknown = new ArrayList<>();
+        for (int id : loaded.owned) {
+            if (catalog != null && catalog.entry(id) != null) {
+                known++;
+            } else if (unknown.size() < 10) {
+                unknown.add(id);
+            }
+        }
+        if (!Config.get().debug && (loaded.owned.isEmpty() || known > 0)) {
+            return;
+        }
+        Clientmetics.LOGGER.warn("Lunar Login: {} owned, {} in the catalogue ({} entries), unknown ids {}, outfit {}, {} equipped",
+                loaded.owned.size(), known, catalog == null ? 0 : catalog.entries().size(), unknown,
+                loaded.outfit == null ? "none" : ProtoMessage.parse(loaded.outfit).describe(), loaded.equipped.size());
+        Clientmetics.LOGGER.warn("Lunar Login fields: {}", res.describe());
+        final List<ProtoMessage> first = res.messages(6);
+        if (!first.isEmpty()) {
+            Clientmetics.LOGGER.warn("Lunar Login first owned entry: {}", first.get(0).describe());
+        }
     }
 
     private static State parseLogin(ProtoMessage res) {

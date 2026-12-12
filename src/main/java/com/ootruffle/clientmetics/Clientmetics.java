@@ -175,6 +175,7 @@ public final class Clientmetics implements ModInitializer {
         DawnCosmeticManager.onClientTick();
         LabyModCosmeticManager.onClientTick(Minecraft.getMinecraft().theWorld);
         AuroraCosmeticManager.onClientTick(Minecraft.getMinecraft().theWorld);
+        com.ootruffle.clientmetics.cosmetic.GalaCosmeticManager.onClientTick();
         com.ootruffle.clientmetics.cosmetic.EssentialCosmeticManager.onClientTick();
         com.ootruffle.clientmetics.cosmetic.VeloCosmeticManager.onClientTick();
         com.ootruffle.clientmetics.cosmetic.Recolours.onClientTick();

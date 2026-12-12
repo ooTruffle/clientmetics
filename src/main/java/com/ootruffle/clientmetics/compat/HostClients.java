@@ -18,11 +18,13 @@ import net.fabricmc.loader.api.FabricLoader;
  *     <li><b>Essential:</b> see {@link EssentialCompat}.</li>
  *     <li><b>Velo Client:</b> a Fabric mod with the ID {@code velo-client}, entrypoint
  *     {@code net.veloclient.legacy.VeloLegacy}.</li>
+ *     <li><b>Gala Client:</b> a rebranded PolyPlus: the Fabric mod {@code polyplus} named "Gala
+ *     Client". Polyfrost's own PolyPlus has the same ID, so only the name tells them apart.</li>
  * </ul>
  * Classes are looked up as resources, never loaded, so nothing of theirs is initialised (or
  * transformed) early by this check.
  * <p>
- * {@code -Dclientmetics.hostClient=lunar,dawn,essential,velo,labymod} (any of them) pretends those are present,
+ * {@code -Dclientmetics.hostClient=lunar,dawn,essential,velo,labymod,gala} (any of them) pretends those are present,
  * for testing.
  */
 public final class HostClients {
@@ -34,6 +36,7 @@ public final class HostClients {
     private static final boolean VELO = PRETEND.contains("velo") || detectVelo();
 
     private static final boolean LABYMOD = PRETEND.contains("labymod") || detectLabyMod();
+    private static final boolean GALA = PRETEND.contains("gala") || detectGala();
 
     private HostClients() {}
 
@@ -54,6 +57,9 @@ public final class HostClients {
         }
         if (LABYMOD) {
             found.add("LabyMod");
+        }
+        if (GALA) {
+            found.add("Gala Client");
         }
         if (found.isEmpty()) {
             Clientmetics.LOGGER.info("No other cosmetics client detected");
@@ -109,6 +115,17 @@ public final class HostClients {
     private static boolean detectLabyMod() {
         return FabricLoader.getInstance().isModLoaded("labymod")
                 || hasResource("net/labymod/api/Laby.class") || hasResource("net/labymod/main/LabyMod.class");
+    }
+
+    /** Running in Gala Client, which draws Gala cosmetics itself. */
+    public static boolean gala() {
+        return GALA;
+    }
+
+    private static boolean detectGala() {
+        return FabricLoader.getInstance().getModContainer("polyplus")
+                .map(mod -> mod.getMetadata().getName().toLowerCase(Locale.ROOT).contains("gala"))
+                .orElse(false);
     }
 
     private static boolean hasResource(String path) {

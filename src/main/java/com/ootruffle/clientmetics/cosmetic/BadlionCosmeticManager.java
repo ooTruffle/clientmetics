@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.cosmetic;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.compat.ClientTagCompat;
 import com.ootruffle.clientmetics.asset.BadlionFiles;
 import com.ootruffle.clientmetics.asset.Textures;
 import com.ootruffle.clientmetics.net.BadlionApi;
@@ -195,7 +196,10 @@ public final class BadlionCosmeticManager {
                 Clientmetics.LOGGER.info("Badlion: {} players, {} outfits", ordered.size(), next.size());
             }
         } catch (Exception e) {
-            Clientmetics.LOGGER.warn("Badlion lookup failed ({}), retrying in {}s", e.toString(), backoff / 1000);
+            // ClientTag already logs (and retries) its own failures; saying it twice is just noise.
+            if (!(e instanceof ClientTagCompat.SharedFailure) || Config.get().debug) {
+                Clientmetics.LOGGER.warn("Badlion lookup failed ({}), retrying in {}s", e.toString(), backoff / 1000);
+            }
             nextAttempt = now + backoff;
             backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
         }

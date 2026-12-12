@@ -26,7 +26,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     @Switch(title = "Enabled", description = "Master switch for all cosmetic providers.", subcategory = "General")
     public boolean enabled = true;
 
-    @Button(title = "Wardrobe", description = "Open the wardrobe for your Lunar, Dawn, Essential, LabyMod, Badlion and Aurora cosmetics.", text = "Open", subcategory = "General")
+    @Button(title = "Wardrobe", description = "Open the wardrobe for your Lunar, Dawn, Essential, LabyMod, Badlion, Aurora and Gala cosmetics.", text = "Open", subcategory = "General")
     public void openWardrobe() {
         Clientmetics.openWardrobe(); // Next tick, replacing this screen.
     }
@@ -34,7 +34,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     @Switch(title = "Show My Own Cosmetics", description = "Show your own equipped cosmetics in third person.", subcategory = "General")
     public boolean showOwn = true;
 
-    @Switch(title = "Hide Other Players' Cosmetics", description = "Hide other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod, Badlion, Velo, Aurora). Yours, and everyone's Clientmetics cosmetics, still show.", subcategory = "General")
+    @Switch(title = "Hide Other Players' Cosmetics", description = "Hide other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod, Badlion, Velo, Aurora, Gala). Yours, and everyone's Clientmetics cosmetics, still show.", subcategory = "General")
     public boolean hideOthers = false;
 
     @Switch(title = "Lunar Cosmetics", description = "Show the Lunar Client cosmetics other players have equipped. Off by itself in Lunar Client, which shows them already.", category = "Clients")
@@ -66,6 +66,10 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     @Switch(title = "Aurora Capes", description = "Show Aurora capes and enable the Aurora wardrobe tab. Opening that tab signs in with your Minecraft session to manage your cape.",
             category = "Clients", subcategory = "Other Clients")
     public boolean aurora = false;
+
+    @Switch(title = "Gala Capes", description = "Show Gala Client capes and enable the Gala wardrobe tab. Signs in to Gala with your Minecraft session and sends nearby players' UUIDs to Gala's server. Off by itself in Gala Client.",
+            category = "Clients", subcategory = "Other Clients")
+    public boolean gala = false;
 
     @Switch(title = "Cosmetic Colours", description = "Show the colours other Clientmetics users picked for their cosmetics, and share yours (pick them in the wardrobe). Uses the Clientmetics colour server.",
             subcategory = "General")
@@ -222,6 +226,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
                 || c.badlionCape != INSTANCE.badlionCape
                 || c.labymod != INSTANCE.labymod
                 || c.aurora != INSTANCE.aurora
+                || c.gala != INSTANCE.gala
                 || c.recolours != INSTANCE.recolours
                 || c.maxPlayers != INSTANCE.maxPlayers
                 || c.bellVolume != INSTANCE.bellVolume
@@ -248,6 +253,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         c.badlionCape = INSTANCE.badlionCape;
         c.labymod = INSTANCE.labymod;
         c.aurora = INSTANCE.aurora;
+        c.gala = INSTANCE.gala;
         c.recolours = INSTANCE.recolours;
         c.maxPlayers = INSTANCE.maxPlayers;
         c.bellVolume = INSTANCE.bellVolume;
@@ -293,6 +299,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         badlionCape = c.badlionCape;
         labymod = c.labymod;
         aurora = c.aurora;
+        gala = c.gala;
         recolours = c.recolours;
         maxPlayers = c.maxPlayers;
         bellVolume = c.bellVolume;

@@ -59,6 +59,11 @@ public final class Config {
     /** Show Aurora capes via unauthenticated UUID lookups. Opt-in. */
     public boolean aurora = false;
     /**
+     * Show Gala Client capes. Opt-in: signs in to Gala's backend with a Mojang session join and
+     * subscribes nearby players' UUIDs over its websocket.
+     */
+    public boolean gala = false;
+    /**
      * Cosmetic colours: show the colours other Clientmetics users picked for their cosmetics, and
      * share yours (connects to the Clientmetics colour server with the game's own session).
      */
@@ -179,7 +184,7 @@ public final class Config {
     public boolean showOwn = true;
     /**
      * Hide other players' cosmetics and capes from other clients (Lunar, Dawn, Essential, LabyMod,
-     * Badlion, Velo, Aurora). Your own, and everyone's Clientmetics cosmetics, still show, as do
+     * Badlion, Velo, Aurora, Gala). Your own, and everyone's Clientmetics cosmetics, still show, as do
      * wardrobe previews.
      */
     public boolean hideOthers = false;
@@ -191,7 +196,7 @@ public final class Config {
     public boolean overPolyPlusCapes = false;
     /**
      * Which client's cape to show on you when several have one (Clientmetics, Badlion, Lunar, Dawn,
-     * Essential, Velo, LabyMod, Aurora), picked with Equip on PolyPlus's Capes page. Empty: the
+     * Essential, Velo, LabyMod, Aurora, Gala), picked with Equip on PolyPlus's Capes page. Empty: the
      * usual order. Only affects your own player.
      */
     public String preferredCapeClient = "";
@@ -245,6 +250,11 @@ public final class Config {
     public boolean auroraOn() {
         return aurora && !FabricLoader.getInstance().isModLoaded("aurora")
                 && !FabricLoader.getInstance().isModLoaded("auroraloader");
+    }
+
+    /** Gala capes are wanted: on in the settings, and this isn't Gala Client itself (it draws its own). */
+    public boolean galaOn() {
+        return gala && !com.ootruffle.clientmetics.compat.HostClients.gala();
     }
 
     public static Config get() {

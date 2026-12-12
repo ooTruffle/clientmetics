@@ -149,6 +149,13 @@ public final class CosmeticList {
         if (aurora != null) {
             lines.add(new Line("Aurora", "cape", null, aurora));
         }
+
+        for (Map.Entry<String, Integer> slot : GalaCosmeticManager.outfit(uuid).entrySet()) {
+            final com.ootruffle.clientmetics.net.GalaApi.Cosmetic cosmetic =
+                    com.ootruffle.clientmetics.asset.GalaCapes.cached(slot.getValue());
+            lines.add(new Line("Gala", slot.getKey(), cosmetic == null ? null : cosmetic.name(),
+                    String.valueOf(slot.getValue())));
+        }
         return lines;
     }
 

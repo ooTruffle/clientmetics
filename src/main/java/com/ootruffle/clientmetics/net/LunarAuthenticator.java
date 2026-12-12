@@ -80,7 +80,8 @@ public final class LunarAuthenticator {
         if (cached != null) {
             return cached.jwt;
         }
-        final String jwt = authenticate(uuid, name, joiner, initiator);
+        // Wait for the join queue before opening the socket: Lunar drops it if the join comes late.
+        final String jwt = SessionJoins.turn(() -> authenticate(uuid, name, joiner, initiator));
         TOKENS.put(initiator, new Cached(jwt, expiryOf(jwt)));
         return jwt;
     }

@@ -1,5 +1,6 @@
 package com.ootruffle.clientmetics.net;
 
+import com.ootruffle.clientmetics.compat.ClientTagCompat;
 import com.ootruffle.clientmetics.cosmetic.EquippedCosmetic;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -26,6 +27,9 @@ import java.util.function.Consumer;
  * The handshake says honestly what this is: an Ornithe mod on vanilla 1.8.9. It sends no Lunar
  * launcher or client version, no hardware ID and no canary token. If Lunar refuses that, the mod
  * shows nothing.
+ * <p>
+ * Lunar allows one game socket per account, so with ClientTag installed the calls go over
+ * ClientTag's socket instead (see {@link #shared()}).
  */
 public final class LunarSocket {
 
@@ -49,13 +53,23 @@ public final class LunarSocket {
         }
     }
 
+    /** Our own connection, or null when this rides on ClientTag's. */
     private final WsConnection ws;
+    /** ClientTag's connection id this rides on (0 for our own). */
+    private final int sharedConnection;
+    private volatile boolean closed;
     private final AtomicInteger nextId = new AtomicInteger(1);
     private final Map<String, CompletableFuture<ProtoMessage>> pending = new ConcurrentHashMap<>();
     private volatile Consumer<Push> pushHandler;
 
+    private LunarSocket(int sharedConnection) {
+        this.ws = null;
+        this.sharedConnection = sharedConnection;
+    }
+
     private LunarSocket(WsConnection ws) {
         this.ws = ws;
+        this.sharedConnection = 0;
         ws.setHandler(this::onMessage);
         ws.onClosed(reason -> {
             final IOException e = new IOException("socket closed: " + reason);
@@ -73,12 +87,43 @@ public final class LunarSocket {
         return new LunarSocket(ws);
     }
 
-    public boolean isOpen() {
-        return ws.isOpen();
+    /** ClientTag's open Lunar socket, or null if it isn't open (or ClientTag can't share it). */
+    public static LunarSocket shared() {
+        final int connection = ClientTagCompat.lunarConnection();
+        if (connection == 0) {
+            return null;
+        }
+        final LunarSocket socket = new LunarSocket(connection);
+        ClientTagCompat.lunarOnPush(raw -> {
+            if (!socket.closed) {
+                try {
+                    socket.onAny(ProtoMessage.parse(raw));
+                } catch (IllegalArgumentException ignored) {
+                    // Malformed push: skip it.
+                }
+            }
+        });
+        return socket;
     }
 
+    /** Whether this rides on ClientTag's socket rather than one of our own. */
+    public boolean isShared() {
+        return ws == null;
+    }
+
+    public boolean isOpen() {
+        if (ws != null) {
+            return ws.isOpen();
+        }
+        return !closed && ClientTagCompat.lunarConnection() == sharedConnection;
+    }
+
+    /** Closes our own socket; a shared one is only let go of, ClientTag keeps it. */
     public void close() {
-        ws.close();
+        closed = true;
+        if (ws != null) {
+            ws.close();
+        }
     }
 
     /** Called for every outfit pushed after subscribing (someone changed theirs). */
@@ -130,6 +175,10 @@ public final class LunarSocket {
     }
 
     private CompletableFuture<ProtoMessage> call(String service, String method, ProtoWriter body) {
+        if (ws == null) {
+            return ClientTagCompat.lunarCall(service, method, body == null ? null : body.toByteArray())
+                    .thenApply(ProtoMessage::parse);
+        }
         final String id = String.valueOf(nextId.getAndIncrement());
         final ProtoWriter frame = new ProtoWriter().string(1, id).string(2, service).string(3, method);
         if (body != null) {

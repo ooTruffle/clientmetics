@@ -43,6 +43,7 @@ public final class CosmeticManager {
     private static final long MIN_BACKOFF_MS = 10_000;
     private static final long MAX_BACKOFF_MS = 300_000;
     private static final long STABLE_CONNECTION_MS = 300_000;
+    private static final long SHARE_REQUEST_MS = 5_000;
 
     private static final Map<UUID, List<EquippedCosmetic>> OUTFITS = new ConcurrentHashMap<>();
     private static final AtomicReference<Set<UUID>> PENDING = new AtomicReference<>();
@@ -63,6 +64,7 @@ public final class CosmeticManager {
     private static long connectedAt;
     private static long nextConnectAttempt;
     private static long backoff = MIN_BACKOFF_MS;
+    private static long nextShareRequest;
     private static boolean warnedOffline;
     private static final Set<UUID> subscribed = new HashSet<>();
     private static volatile int generation;
@@ -141,7 +143,11 @@ public final class CosmeticManager {
                 WORKER.execute(CosmeticManager::disconnect);
             }
         }
-        if (connectable && (socket == null || !socket.isOpen()) && ++connectTicks >= CONNECT_RETRY_TICKS) {
+        // Our own socket also gives way as soon as ClientTag's Lunar is on again (one per account).
+        final LunarSocket current = socket;
+        final boolean needsSocket = current == null || !current.isOpen()
+                || (!current.isShared() && ClientTagCompat.lunarShared());
+        if (connectable && needsSocket && ++connectTicks >= CONNECT_RETRY_TICKS) {
             connectTicks = 0;
             WORKER.execute(CosmeticManager::connectNow);
         }
@@ -279,6 +285,9 @@ public final class CosmeticManager {
     }
 
     private static boolean ensureConnected() {
+        if (ClientTagCompat.lunarShared()) {
+            return ensureShared();
+        }
         if (socket != null && socket.isOpen()) {
             return true;
         }
@@ -313,16 +322,7 @@ public final class CosmeticManager {
         final boolean reused = LunarAuthenticator.hasCachedToken();
         try {
             final String jwt = LunarAuthenticator.fetchToken(uuid, name, SessionJoins::join);
-            final LunarSocket connected = LunarSocket.connect(uuid, name, jwt, Config.installationId());
-            final int gen = generation;
-            connected.onPush(push -> {
-                if (gen == generation && subscribed.contains(push.player)) {
-                    store(push);
-                }
-            });
-            socket = connected;
-            connectedAt = System.currentTimeMillis();
-            subscribed.clear();
+            use(LunarSocket.connect(uuid, name, jwt, Config.installationId()));
             Clientmetics.LOGGER.info("Connected to Lunar");
             return true;
         } catch (Exception e) {
@@ -334,6 +334,52 @@ public final class CosmeticManager {
             scheduleRetry(now);
             return false;
         }
+    }
+
+    /**
+     * Lunar allows one game socket per account, so with ClientTag holding one, the calls go over
+     * it: opening a second gets one of the two closed with 1013 "Too many connections".
+     */
+    private static boolean ensureShared() {
+        if (socket != null && socket.isShared() && socket.isOpen()) {
+            return true;
+        }
+        if (socket != null) {
+            if (socket.isShared()) {
+                Clientmetics.LOGGER.info("ClientTag's Lunar socket closed");
+            } else {
+                Clientmetics.LOGGER.info("Handing the Lunar connection over to ClientTag");
+            }
+            socket.close();
+            socket = null;
+            subscribed.clear();
+            OUTFITS.clear();
+        }
+        final LunarSocket shared = LunarSocket.shared();
+        if (shared == null) {
+            // ClientTag only opens it from menus and on servers; ask, at most every few seconds.
+            final long now = System.currentTimeMillis();
+            if (now >= nextShareRequest) {
+                nextShareRequest = now + SHARE_REQUEST_MS;
+                ClientTagCompat.lunarConnect();
+            }
+            return false;
+        }
+        use(shared);
+        Clientmetics.LOGGER.info("Using ClientTag's Lunar connection");
+        return true;
+    }
+
+    private static void use(LunarSocket connected) {
+        final int gen = generation;
+        connected.onPush(push -> {
+            if (gen == generation && subscribed.contains(push.player)) {
+                store(push);
+            }
+        });
+        socket = connected;
+        connectedAt = System.currentTimeMillis();
+        subscribed.clear();
     }
 
     private static void scheduleRetry(long now) {

@@ -155,7 +155,7 @@ public final class PreviewRenderer {
 
     /**
      * Whether this player's cosmetics from other clients (Lunar, Dawn, Essential, LabyMod, Badlion,
-     * Velo, Aurora) are hidden because {@link com.ootruffle.clientmetics.Config#hideOthers} is on and
+     * Velo, Aurora, Gala) are hidden because {@link com.ootruffle.clientmetics.Config#hideOthers} is on and
      * they aren't you. Clientmetics' own cosmetics and capes still show. Never inside a wardrobe preview. Render thread.
      */
     public static boolean hidesOther(UUID uuid) {

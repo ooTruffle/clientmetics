@@ -259,6 +259,7 @@ public final class Textures {
     private static Decoded load(String path, Kind kind, int colour) {
         final long retryMs = path.startsWith(LabyModFiles.PREFIX) ? LabyModFiles.RETRY_MS
                 : path.startsWith(AuroraCapes.PREFIX) ? AuroraCapes.RETRY_MS
+                : path.startsWith(GalaCapes.PREFIX) ? GalaCapes.RETRY_MS
                 : path.startsWith(ServerCapes.PREFIX) ? ServerCapes.RETRY_MS
                 : ServerAssets.handles(path) ? ServerAssets.RETRY_MS
                 : ServerItems.handles(path) ? ServerItems.RETRY_MS : 0;
@@ -275,6 +276,9 @@ public final class Textures {
         }
         if (path.startsWith(AuroraCapes.PREFIX)) {
             return AuroraCapes.decode(path);
+        }
+        if (path.startsWith(GalaCapes.PREFIX)) {
+            return GalaCapes.decode(path);
         }
         if (path.startsWith(LabyModFiles.PREFIX)) {
             final Decoded labymod = LabyModFiles.decode(path, kind);

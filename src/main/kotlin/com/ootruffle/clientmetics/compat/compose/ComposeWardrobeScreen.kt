@@ -298,6 +298,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
         super.onGuiClosed()
         WardrobeSource.LABYMOD.onWardrobeClosed()
         WardrobeSource.AURORA.onWardrobeClosed()
+        WardrobeSource.GALA.onWardrobeClosed()
         WardrobeSource.BADLION.onWardrobeClosed()
         WardrobeSource.LABYMOD_CATALOG.onWardrobeClosed()
         for (t in thumbs.values) t.target?.dispose()
@@ -579,7 +580,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
                     val oneConfig = OneConfigCompat.isActive()
                     // Clients you can't sign in to (their cosmetics only show on others) are on a page of
                     // their own, opened from the Other Clients button; the sidebar has Back while it's open.
-                    val (otherClients, accounts) = view.sources.partition { it === WardrobeSource.AURORA }
+                    val (otherClients, accounts) = view.sources.partition { it === WardrobeSource.AURORA || it === WardrobeSource.GALA }
                     var otherPage by remember { mutableStateOf(view.source in otherClients) }
                     // The account to go back to: the last one shown.
                     var lastAccount by remember { mutableStateOf(accounts.firstOrNull { it === view.source }) }
@@ -1158,7 +1159,7 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
 
     private fun canColour(source: WardrobeSource, item: WardrobeSource.Item): Boolean =
         Config.get().recolours && when (source) {
-            WardrobeSource.AURORA -> false
+            WardrobeSource.AURORA, WardrobeSource.GALA -> false
             WardrobeSource.LABYMOD, WardrobeSource.LABYMOD_CATALOG -> item.drawable
             else -> source.canToggle()
         }
