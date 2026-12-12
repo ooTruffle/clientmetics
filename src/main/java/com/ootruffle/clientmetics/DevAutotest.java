@@ -347,6 +347,10 @@ public final class DevAutotest {
         ticks++;
         Config.get().termsNoticeSeen = true; // In memory only: the notice would cover the screenshots.
         mc.gameSettings.pauseOnLostFocus = false; // Or the pause menu covers them when the window isn't focused.
+        if (!Config.get().dawn) {
+            Config.get().dawn = true; // In memory only, like the notice above.
+            com.ootruffle.clientmetics.asset.Assets.EXECUTOR.execute(com.ootruffle.clientmetics.asset.DawnCatalog::load);
+        }
         if (step == 0) {
             if (catalog != null && mc.currentScreen instanceof GuiMainMenu && mc.theWorld == null) {
                 mc.launchIntegratedServer("clientmetics-dawn", "clientmetics-dawn",
@@ -366,6 +370,17 @@ public final class DevAutotest {
                     final String slug = dawnSample(catalog, type, step - 1);
                     if (slug != null) {
                         outfit.put(type, slug);
+                    }
+                }
+                // CLIENTMETICS_DAWN_OUTFIT=back=4thJulyBack,hat=4thJulyHat shows that outfit instead.
+                final String forced = System.getenv("CLIENTMETICS_DAWN_OUTFIT");
+                if (forced != null && !forced.isEmpty()) {
+                    outfit.clear();
+                    for (String pair : forced.split(",")) {
+                        final String[] kv = pair.split("=", 2);
+                        if (kv.length == 2) {
+                            outfit.put(kv[0].trim(), kv[1].trim());
+                        }
                     }
                 }
                 Clientmetics.LOGGER.info("[autotest] Dawn outfit {}: {}", step, outfit);

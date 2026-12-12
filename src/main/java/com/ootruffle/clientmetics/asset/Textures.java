@@ -301,7 +301,22 @@ public final class Textures {
             }
             return velo;
         }
-        final BufferedImage image = readImage(path, AssetFiles.read(path));
+        final byte[] data = AssetFiles.read(path);
+        if (path.endsWith(".webp") && !AssetFiles.exists(path + ".mcmeta")) {
+            final AnimatedWebP animatedWebp = AnimatedWebP.decode(data);
+            if (animatedWebp != null) {
+                final BufferedImage[] out = new BufferedImage[animatedWebp.frames.length];
+                for (int i = 0; i < out.length; i++) {
+                    final BufferedImage f = animatedWebp.frames[i];
+                    out[i] = kind == Kind.CLOAK ? toCapeLayout(f) : f;
+                }
+                if (colour >= 0) {
+                    Recolour.apply(out, colour);
+                }
+                return new Decoded(out, animatedWebp.frameMs);
+            }
+        }
+        final BufferedImage image = readImage(path, data);
         int frameW = image.getWidth();
         int frameH = image.getHeight();
         int frameTime = 1;
@@ -420,6 +435,10 @@ public final class Textures {
 
     static BufferedImage readImage(String path, byte[] data) throws IOException {
         if (path.endsWith(".webp")) {
+            final AnimatedWebP animated = AnimatedWebP.decode(data);
+            if (animated != null) {
+                return animated.frames[0]; // The first frame on the whole canvas, not its own rectangle.
+            }
             final ImageReader reader = new WebPImageReaderSpi().createReaderInstance(null);
             try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
                 reader.setInput(in);
