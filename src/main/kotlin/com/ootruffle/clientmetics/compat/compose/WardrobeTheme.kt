@@ -52,6 +52,11 @@ internal class WardrobeTheme(
     val glass: Boolean = false,
     /** Whether OneConfig draws its accent glow behind the window with this theme. */
     val glow: Boolean = true,
+    /**
+     * OneConfig's translucent selection (its Glass themes): a selected sidebar entry gets a faint
+     * tint of the text colour and keeps the normal text colour, instead of an accent fill.
+     */
+    val translucentSelection: Boolean = false,
 )
 
 /** How see-through OneConfig's window is (its Transparency preferences, in percent). */

@@ -135,6 +135,9 @@ object ComposeWardrobe {
     }
 }
 
+/** OneConfig's text-colour tint on a selected item with translucent selection (Selection.kt). */
+private const val TRANSLUCENT_SELECTED_ALPHA = 0.12f
+
 // OneConfig's own shell measurements (Shell.kt, Sidebar.kt, Header.kt, Mods.kt in OneConfig 1.6).
 private val ShellWidth = 1391.dp
 private val ShellHeight = 700.dp
@@ -572,7 +575,9 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
             ) {
                 // Where OneConfig has its logo: a wordmark in the accent.
                 Text(
-                    "WARDROBE", Modifier.accentGradientFill(), color = Accent, fontSize = 20.sp,
+                    "WARDROBE", Modifier.accentGradientFill(),
+                    // White under a gradient, which accentGradientFill multiplies into the gradient itself.
+                    color = if (AccentGradient) Color.White else Accent, fontSize = 20.sp,
                     lineHeight = 20.sp, fontWeight = FontWeight.Bold,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -663,17 +668,32 @@ class ComposeWardrobeScreen : ComposeScreen(ComposeScreen.RenderMode.CONTINUOUS)
         val interaction = rememberInteractionSource()
         val hovered by interaction.collectIsHoveredAsState()
         val selectedAlpha = animateFloatAsState(if (selected) 1f else 0f)
+        // As OneConfig's NavItem: Glass themes select with a faint text-coloured tint, the rest with the accent.
+        val translucent = theme.translucentSelection
         val color = animateColorAsState(
             when {
-                selected -> theme.accentTextColor
+                selected -> if (translucent) theme.textColor else theme.accentTextColor
                 hovered -> theme.textColor
                 else -> theme.textColor.copy(0.8f)
             }
         )
-        val border = animateColorAsState(if (hovered || selected) theme.borderColor else theme.borderColor.copy(0f))
+        val border = animateColorAsState(
+            if ((hovered || selected) && !(selected && translucent)) theme.borderColor else theme.borderColor.copy(0f)
+        )
+        val tint = theme.textColor
         Row(
             Modifier.size(225.dp, 33.dp)
-                .animatedFrame(theme.navEntryShape, accentAlpha = { selectedAlpha.value }, border = { border.value })
+                .then(
+                    if (translucent) Modifier.drawBehind {
+                        val a = selectedAlpha.value * TRANSLUCENT_SELECTED_ALPHA
+                        if (a > 0f) drawOutline(theme.navEntryShape.createOutline(size, layoutDirection, this), tint.copy(alpha = tint.alpha * a))
+                    } else Modifier
+                )
+                .animatedFrame(
+                    theme.navEntryShape,
+                    accentAlpha = { if (translucent) 0f else selectedAlpha.value },
+                    border = { border.value },
+                )
                 .onClick(interaction) { onSelect() }
                 .pointerHoverIcon(PointerIcon.Hand),
             verticalAlignment = Alignment.CenterVertically,

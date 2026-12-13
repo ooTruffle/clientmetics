@@ -112,5 +112,6 @@ internal object OneConfigThemeBridge {
         // OneConfig's glass themes scale their own alpha by the opacity sliders and have no accent glow.
         glass = t.style == ThemeStyle.Glass,
         glow = t.style != ThemeStyle.Glass,
+        translucentSelection = t.translucentSelection,
     )
 }
