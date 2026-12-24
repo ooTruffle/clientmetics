@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.EssentialCatalog;
 import com.ootruffle.clientmetics.compat.ClientTagCompat;
 import com.ootruffle.clientmetics.net.EssentialSocket;
@@ -18,7 +19,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import com.ootruffle.clientmetics.platform.Game;
 
@@ -47,11 +47,7 @@ public final class EssentialCosmeticManager {
     private static final Map<UUID, EssentialSnapshot> OUTFITS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> REQUESTED = new ConcurrentHashMap<>();
     private static final AtomicReference<Set<UUID>> PENDING = new AtomicReference<>();
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-Essential");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WORKER = Workers.single("Clientmetics-Essential");
     /** Written by the worker; read by the socket's thread. */
     private static final Set<UUID> tracked = ConcurrentHashMap.newKeySet();
 

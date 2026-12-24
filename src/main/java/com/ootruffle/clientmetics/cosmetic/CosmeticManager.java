@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.cosmetic;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.Catalog;
 import com.ootruffle.clientmetics.compat.ClientTagCompat;
 import com.ootruffle.clientmetics.net.LunarAuthenticator;
@@ -18,7 +19,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import com.ootruffle.clientmetics.platform.Game;
 
@@ -47,11 +47,7 @@ public final class CosmeticManager {
 
     private static final Map<UUID, List<EquippedCosmetic>> OUTFITS = new ConcurrentHashMap<>();
     private static final AtomicReference<Set<UUID>> PENDING = new AtomicReference<>();
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-Lunar");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WORKER = Workers.single("Clientmetics-Lunar");
 
     // Client thread only.
     private static boolean wasWanted;

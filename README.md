@@ -16,7 +16,7 @@ this mod is almost entirely sloped, pr's are accepted to clean up the code
   - cloaks replace the vanilla cape texture;
   - OBJ hats and bodywear attach to the head or body bone, using the `player` transforms from `hats.json` / `bodywear.json`;
   - GeckoLib items (pets, wings, suits, shoes, GeckoLib hats) render with GeckoLib's conventions and a built-in Molang interpreter that also loads Lunar's `functions.molang`.
-- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.11`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
+- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.12`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
 
 ## Signing in
 
@@ -53,6 +53,25 @@ This mod never unlocks, buys or transfers cosmetics; it only shows what players 
 
 Mix changes in player and cape rendering remain compatible with Essential's own layers. Test
 custom player scales, hidden layers and animation changes with Essential installed.
+
+### Hoods, back items and capes
+
+A hood worn down (Essential's hoodies, or any GeckoLib-style cosmetic with a hood bone hanging behind
+the neck) is pushed by the cape instead of the cape cutting through it: it tilts up just as far as the
+cape lifts, and leans with it sideways. It follows the cape as it's actually drawn, so with
+BetterCloaks or WaveyCapes installed it rides on their moving cloth, and otherwise on the stiff
+vanilla cape. Hoods that are up, and cloaks round the shoulders, stay put.
+
+Other cosmetics in the cape's way move too, whichever client they're from (GeckoLib-style and OBJ models):
+
+- **Backpacks, swords, ponytails, veils, scarf ends** and anything else hanging behind you ride on top of the cape, tilting about their top end.
+- **Wings** move back (up to 5 pixels) so their roots sit on the cape.
+- **Tails** go under the cape once it lifts enough to make room. While it hangs straight down they still come out through it.
+- **Small things at the waist** (a bunny tail, bows) are tucked in under it.
+
+Which of these applies is worked out from the model's shape (and, for wings and tails, its type or bone
+names), not from a list of cosmetics. Anything that wraps round you (long hair, mantles, costumes) can't
+move without coming off, so it stays put, as do pets, auras and effects.
 
 ## Dawn Client
 
@@ -415,6 +434,8 @@ fixture supplies LabyMod assets, and the other enabled wardrobe tabs load as usu
 `CLIENTMETICS_AUTOTEST=1` makes a dev run open a test world, fill the wardrobe with sample cosmetics cached on disk, save screenshots to `run/screenshots/` and quit. `CLIENTMETICS_AUTOTEST=dawn` does the same with Dawn outfits from a local Dawn install (it turns Dawn on for the run only; `CLIENTMETICS_DAWN_OUTFIT=back=4thJulyBack,hat=4thJulyHat` wears those cosmetics instead of the samples), ending with the Dawn wardrobe filled with demo data and, with OneConfig, a screenshot of OneConfig's own menu to compare against. With `CLIENTMETICS_AUTOTEST_THEME` (such as `Minecraft Light`) and/or `CLIENTMETICS_AUTOTEST_ACCENT` (hex RGB), the dawn run switches the wardrobe's theme and accent first and puts them back before quitting. With `-Pclientmetics.devCompat=true`, a dev run also loads the Feminine Gender Mod and 3D Skin Layers (jars in `libs/devcompat`, with fabric-language-kotlin) and the OSL modules they need; the Essential autotest then sets the dev player to female and checks a bare outfit, a hoodie and a skirt next to them (`clientmetics-essential-compat-*` screenshots).
 
 `CLIENTMETICS_AUTOTEST=sneak` wears a few Essential outfits and screenshots each standing and sneaking, from the side and the front (`clientmetics-sneak-*`), then quits.
+
+`CLIENTMETICS_AUTOTEST=hood` wears three hoodies with a cape and screenshots them standing, running (with the cape's push on and off), sneaking and in a chestplate (`clientmetics-hood-<cape renderer>-*`), then quits. `CLIENTMETICS_CAPE_ITEMS=BACK=EVERYDAY_BACKPACK,WINGS=MECH_WINGS` wears those Essential cosmetics (slot=ID) instead. It checks the vanilla cape; load a cape mod with `-Pclientmetics.devMods=<jar>;<jar>` to check its capes instead. LegacyWaveyCapes also needs `-Pclientmetics.devCompat=true`; BetterCloaks needs fabric-language-kotlin's jar in the list, `-Pclientmetics.devOneConfig=true -Poneconfig_version=1.12.1 -Ppolycompose_version=3.2.1`.
 
 `CLIENTMETICS_AUTOTEST=badlion-outfit` opens the wardrobe's Badlion tab with a demo cape and hat (no network) and screenshots it (`clientmetics-badlion-wardrobe.png`), then quits.
 

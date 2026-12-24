@@ -5,8 +5,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.net.Hashes;
+import com.ootruffle.clientmetics.net.Http;
 import com.ootruffle.clientmetics.net.LunarSocket;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -232,28 +232,11 @@ public final class RemoteCatalog {
     }
 
     private static byte[] read(InputStream in) throws IOException {
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        final byte[] buf = new byte[16384];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            out.write(buf, 0, n);
-            if (out.size() > MAX_FILE) {
-                throw new IOException("response too large");
-            }
-        }
-        return out.toByteArray();
+        return Http.readLimited(in, MAX_FILE);
     }
 
     private static String sha1(byte[] data) {
-        try {
-            final StringBuilder hex = new StringBuilder();
-            for (byte b : MessageDigest.getInstance("SHA-1").digest(data)) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        return Hashes.sha1(data);
     }
 
     private static String snippet(String s) {

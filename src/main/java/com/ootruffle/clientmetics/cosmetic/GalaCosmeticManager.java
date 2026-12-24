@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.cosmetic;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.GalaCapes;
 import com.ootruffle.clientmetics.net.GalaApi;
 import com.ootruffle.clientmetics.net.GalaSocket;
@@ -16,7 +17,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -50,11 +50,7 @@ public final class GalaCosmeticManager {
     /** Subscribed players Gala says are online on it. */
     private static final Set<UUID> USERS = ConcurrentHashMap.newKeySet();
     private static final AtomicReference<Set<UUID>> PENDING = new AtomicReference<>();
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-Gala");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WORKER = Workers.single("Clientmetics-Gala");
     private static final Set<UUID> subscribed = ConcurrentHashMap.newKeySet();
 
     // Client thread only.

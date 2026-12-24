@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.net;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.ootruffle.clientmetics.Clientmetics;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -191,6 +192,7 @@ public final class LunarAuthenticator {
             final byte[] decrypted = cipher.doFinal(Arrays.copyOfRange(encrypted, 12, encrypted.length));
             return asJwt(new String(decrypted, StandardCharsets.US_ASCII).trim());
         } catch (Exception e) {
+            Clientmetics.debug("Couldn't decrypt Lunar's saved token", e);
             return null;
         }
     }

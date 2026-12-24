@@ -1,5 +1,6 @@
 package com.ootruffle.clientmetics.model;
 
+import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.asset.AssetFiles;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -66,6 +67,7 @@ public final class SkinCover {
             final BufferedImage mask = ImageIO.read(new ByteArrayInputStream(AssetFiles.read(maskPath)));
             return mask == null ? NONE : mask(mask);
         } catch (Exception e) {
+            Clientmetics.debug("Couldn't load skin mask " + maskPath, e);
             return NONE;
         }
     }

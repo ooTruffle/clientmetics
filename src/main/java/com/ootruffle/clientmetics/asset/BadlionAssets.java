@@ -5,11 +5,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
-import java.io.ByteArrayOutputStream;
+import com.ootruffle.clientmetics.net.Http;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -182,29 +180,6 @@ public final class BadlionAssets {
     }
 
     private static byte[] download(String url, int max) throws IOException {
-        final HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(30000);
-        connection.setRequestProperty("User-Agent", "Clientmetics/1.1.7");
-        connection.setInstanceFollowRedirects(true);
-        try {
-            final int status = connection.getResponseCode();
-            if (status != 200) {
-                throw new IOException("HTTP " + status + " for " + url);
-            }
-            try (InputStream in = connection.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                final byte[] buffer = new byte[16 * 1024];
-                int read;
-                while ((read = in.read(buffer)) >= 0) {
-                    out.write(buffer, 0, read);
-                    if (out.size() > max) {
-                        throw new IOException("asset larger than " + max + " bytes: " + url);
-                    }
-                }
-                return out.toByteArray();
-            }
-        } finally {
-            connection.disconnect();
-        }
+        return Http.get(url).timeouts(15_000, 30_000).fetch(max);
     }
 }

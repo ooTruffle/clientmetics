@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.net.Hashes;
+import com.ootruffle.clientmetics.net.Http;
 import com.ootruffle.clientmetics.net.VeloApi;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -18,7 +20,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -164,6 +165,7 @@ public final class VeloFiles {
                 return json.has("id") ? json.get("id").getAsString() : null;
             }
         } catch (Exception e) {
+            Clientmetics.debug("Couldn't read a Velo cape file's id", e);
             return null;
         }
     }
@@ -182,7 +184,7 @@ public final class VeloFiles {
                 final ZipEntry entry = zip.getEntry(entryName);
                 if (entry != null) {
                     try (InputStream in = zip.getInputStream(entry)) {
-                        return limited(in);
+                        return Http.readLimited(in, MAX_DOWNLOAD);
                     }
                 }
             }
@@ -453,29 +455,8 @@ public final class VeloFiles {
         }
     }
 
-    private static byte[] limited(InputStream in) throws IOException {
-        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        final byte[] buf = new byte[16384];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            out.write(buf, 0, n);
-            if (out.size() > MAX_DOWNLOAD) {
-                throw new IOException("file too large");
-            }
-        }
-        return out.toByteArray();
-    }
-
     static String sha256(byte[] data) {
-        try {
-            final StringBuilder hex = new StringBuilder();
-            for (byte b : MessageDigest.getInstance("SHA-256").digest(data)) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        return Hashes.sha256(data);
     }
 
 }

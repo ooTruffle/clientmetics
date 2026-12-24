@@ -72,6 +72,7 @@ final class ServerItemRenderer {
         }
         GlStateManager.pushMatrix();
         try {
+            double[] limb = null;
             final float pivot; // How far the point it hangs from is above the feet, in pixels.
             if ("feet".equals(item.attach())) {
                 GlStateManager.translate(0, 24 * scale, 0);
@@ -82,6 +83,7 @@ final class ServerItemRenderer {
                 }
                 ("head".equals(item.attach()) ? wearer.bipedHead : wearer.bipedBody).postRender(scale);
                 pivot = 24;
+                limb = CapePush.limb();
             }
             // Into Blockbench's axes: Y up, X un-mirrored.
             GlStateManager.scale(-1, -1, 1);
@@ -104,6 +106,7 @@ final class ServerItemRenderer {
             GlStateManager.disableCull();
             Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
             GlStateManager.color(1, 1, 1, 1);
+            CapePush.obj(model, limb, "head".equals(item.attach()));
             model.render();
             GlStateManager.enableCull();
         } finally {

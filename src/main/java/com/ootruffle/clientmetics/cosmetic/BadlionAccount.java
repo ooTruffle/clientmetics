@@ -3,6 +3,7 @@ package com.ootruffle.clientmetics.cosmetic;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
 import com.ootruffle.clientmetics.Consent;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.BadlionCatalog;
 import com.ootruffle.clientmetics.asset.BadlionFiles;
 import com.ootruffle.clientmetics.net.BadlionApi;
@@ -12,7 +13,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Your own Badlion outfit, for the wardrobe. Badlion's gateway answers {@code HasCosmeticBulk} for
@@ -55,11 +55,7 @@ public final class BadlionAccount {
         }
     }
 
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-BadlionAccount");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WORKER = Workers.single("Clientmetics-BadlionAccount");
 
     private static volatile State state;
     private static volatile String status = "";

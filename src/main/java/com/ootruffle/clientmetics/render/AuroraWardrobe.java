@@ -1,6 +1,8 @@
 package com.ootruffle.clientmetics.render;
 
+import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.AuroraCapes;
 import com.ootruffle.clientmetics.cosmetic.AuroraCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.LocalUnlock;
@@ -11,17 +13,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import net.minecraft.entity.EntityLivingBase;
 
 /** Keeps the Aurora login and account data in memory while the wardrobe is open. */
 final class AuroraWardrobe extends WardrobeSource {
 
-    private static final Executor WORKER = Executors.newSingleThreadExecutor(task -> {
-        final Thread thread = new Thread(task, "Clientmetics-AuroraWardrobe");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final Executor WORKER = Workers.single("Clientmetics-AuroraWardrobe");
 
     private record Result(AuroraApi.Account account, AuroraApi.Wardrobe wardrobe, String status, boolean saved) {}
 
@@ -83,6 +80,7 @@ final class AuroraWardrobe extends WardrobeSource {
                 return new Result(session, session.wardrobe(),
                         LocalUnlock.ENABLED ? "Aurora is read-only in local unlock mode." : "", false);
             } catch (Exception e) {
+                Clientmetics.LOGGER.warn("Couldn't load Aurora wardrobe: {}", e.toString());
                 return new Result(null, null, "Couldn't load your Aurora capes. Check your Minecraft login and try Refresh.", false);
             }
         }, WORKER);
@@ -102,6 +100,7 @@ final class AuroraWardrobe extends WardrobeSource {
             } catch (IOException e) {
                 return new Result(null, null, e.getMessage() + " Use Refresh to reload Aurora.", false);
             } catch (RuntimeException e) {
+                Clientmetics.LOGGER.warn("Couldn't save Aurora cape: {}", e.toString());
                 return new Result(null, null, "Couldn't save your Aurora cape. Use Refresh to reload Aurora.", false);
             }
         }, WORKER);

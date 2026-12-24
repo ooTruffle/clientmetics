@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.asset;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.ootruffle.clientmetics.Clientmetics;
 import com.twelvemonkeys.imageio.plugins.webp.WebPImageReaderSpi;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -332,8 +333,9 @@ public final class Textures {
                     frameW = anim.has("width") ? anim.get("width").getAsInt() : image.getWidth();
                     frameH = anim.has("height") ? anim.get("height").getAsInt() : frameW;
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
                 // No usable animation data: treat it as one frame.
+                Clientmetics.debug("Unreadable texture animation data", e);
             }
         }
         final List<BufferedImage> frames = new ArrayList<>();
@@ -400,7 +402,7 @@ public final class Textures {
             return null;
         }
         if (com.ootruffle.clientmetics.Config.get().debug) {
-            com.ootruffle.clientmetics.Clientmetics.LOGGER.info("Recoloured {} from {} ({} colours)", path, sources[0], variants.length);
+            Clientmetics.LOGGER.info("Recoloured {} from {} ({} colours)", path, sources[0], variants.length);
         }
         return new Decoded(new BufferedImage[]{base}, worn.frameTimeTicks);
     }

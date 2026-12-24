@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.net.RecolourApi;
 import com.ootruffle.clientmetics.platform.Game;
 import java.io.Reader;
@@ -21,7 +22,6 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -67,11 +67,7 @@ public final class Recolours {
     /** Our own colours, by cosmetic key. Copy-on-write so the render thread never sees a half-made change. */
     private static volatile Map<String, Integer> own = load();
     private static final AtomicReference<Set<UUID>> PENDING = new AtomicReference<>();
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-Recolours");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WORKER = Workers.single("Clientmetics-Recolours");
 
     /** The logged-in account, read once a tick (the session builds a new profile on every call). */
     private static volatile UUID self;

@@ -4,11 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
@@ -31,32 +27,7 @@ public final class VeloApi {
 
     /** {@code GET <base><path>}, at most {@code maxBytes}. Blocking. */
     public static byte[] get(String path, long maxBytes) throws IOException {
-        final HttpURLConnection conn = (HttpURLConnection) new URL(BASE + path).openConnection();
-        conn.setConnectTimeout(10_000);
-        conn.setReadTimeout(20_000);
-        conn.setInstanceFollowRedirects(false);
-        conn.setRequestProperty("User-Agent", LunarSocket.USER_AGENT);
-        conn.setRequestProperty("Accept", "application/json, image/gif, image/png, */*");
-        try {
-            final int code = conn.getResponseCode();
-            if (code != 200) {
-                throw new IOException("HTTP " + code);
-            }
-            try (InputStream in = conn.getInputStream()) {
-                final ByteArrayOutputStream out = new ByteArrayOutputStream();
-                final byte[] buf = new byte[16384];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    out.write(buf, 0, n);
-                    if (out.size() > maxBytes) {
-                        throw new IOException("response too large");
-                    }
-                }
-                return out.toByteArray();
-            }
-        } finally {
-            conn.disconnect();
-        }
+        return Http.get(BASE + path).noRedirects().accept("application/json, image/gif, image/png, */*").fetch(maxBytes);
     }
 
     /**

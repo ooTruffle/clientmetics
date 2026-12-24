@@ -139,8 +139,12 @@ public final class ProtoMessage {
                     break;
                 case 2: {
                     // Read the length first: "pos[0] += readVarint(...)" would use pos[0] from before the read.
-                    final int len = (int) readVarint(buf, pos);
-                    pos[0] += len;
+                    // Checked as a long: a cast first could go negative and walk pos backwards forever.
+                    final long len = readVarint(buf, pos);
+                    if (len < 0 || pos[0] + len > buf.length) {
+                        throw new IllegalArgumentException("truncated length-delimited field");
+                    }
+                    pos[0] += (int) len;
                     break;
                 }
                 case 5:

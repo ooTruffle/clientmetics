@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
 import com.ootruffle.clientmetics.Consent;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.LabyModCatalog;
 import com.ootruffle.clientmetics.asset.LabyModFiles;
 import com.ootruffle.clientmetics.platform.Game;
@@ -26,11 +27,7 @@ public final class LabyModCosmeticManager {
     private static final long REFRESH_MS = 5 * 60_000;
     private static final int SCAN_INTERVAL = 5;
     private static final ThreadPoolExecutor WORKERS = new ThreadPoolExecutor(0, 3, 30, TimeUnit.SECONDS,
-            new SynchronousQueue<>(), task -> {
-                final Thread worker = new Thread(task, "Clientmetics-LabyMod");
-                worker.setDaemon(true);
-                return worker;
-            });
+            new SynchronousQueue<>(), Workers.daemon("Clientmetics-LabyMod", false));
     private static final Map<UUID, CompletableFuture<Outfit>> LOOKUPS = new HashMap<>();
     private static final Set<UUID> TRACKED = new HashSet<>();
     private static final AtomicReference<OwnOutfit> OWN_OUTFIT = new AtomicReference<>();

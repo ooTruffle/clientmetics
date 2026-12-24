@@ -2,15 +2,12 @@ package com.ootruffle.clientmetics.asset;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
-import com.ootruffle.clientmetics.net.LunarSocket;
+import com.ootruffle.clientmetics.net.Hashes;
+import com.ootruffle.clientmetics.net.Http;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -65,8 +62,8 @@ public final class DawnFiles {
             return null;
         }
         for (Path base : new Path[]{DawnCatalog.installDir().resolve("assets"), ownCache()}) {
-            final Path file = base.resolve(name);
-            if (Files.isRegularFile(file)) {
+            final Path file = AssetFiles.inside(base, name);
+            if (file != null && Files.isRegularFile(file)) {
                 return file;
             }
         }
@@ -90,26 +87,16 @@ public final class DawnFiles {
             throw new FileNotFoundException(name + " (download failed before, or isn't on Dawn's asset host)");
         }
         try {
-            final HttpURLConnection conn = (HttpURLConnection) new URL(info.url).openConnection();
-            conn.setConnectTimeout(10_000);
-            conn.setReadTimeout(20_000);
-            conn.setRequestProperty("User-Agent", LunarSocket.USER_AGENT);
-            if (conn.getResponseCode() != 200) {
-                throw new IOException("HTTP " + conn.getResponseCode());
-            }
-            final byte[] data;
-            try (InputStream in = conn.getInputStream()) {
-                data = AssetFiles.readLimited(in);
-            }
-            final String sha1 = AssetFiles.sha1(data);
+            final byte[] data = Http.get(info.url).fetch(AssetFiles.MAX_DOWNLOAD);
+            final String sha1 = Hashes.sha1(data);
             if (!sha1.equalsIgnoreCase(info.sha1)) {
                 throw new IOException("SHA-1 mismatch (got " + sha1 + ")");
             }
-            final Path target = ownCache().resolve(name);
-            Files.createDirectories(target.getParent());
-            final Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-            Files.write(tmp, data);
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            final Path target = AssetFiles.inside(ownCache(), name);
+            if (target == null) {
+                throw new IOException("bad path " + name);
+            }
+            Http.writeAtomically(target, data);
             if (Config.get().debug) {
                 Clientmetics.LOGGER.info("Downloaded Dawn {} ({} bytes)", name, data.length);
             }

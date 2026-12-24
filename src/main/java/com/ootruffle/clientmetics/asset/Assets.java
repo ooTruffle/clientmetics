@@ -2,13 +2,13 @@ package com.ootruffle.clientmetics.asset;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
@@ -25,10 +25,9 @@ public final class Assets {
         T load(String key) throws Exception;
     }
 
-    private static final AtomicInteger THREADS = new AtomicInteger();
+    private static final java.util.concurrent.ThreadFactory ASSET_THREADS = Workers.daemon("Clientmetics-Assets", true);
     public static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, r -> {
-        final Thread t = new Thread(r, "Clientmetics-Assets-" + THREADS.incrementAndGet());
-        t.setDaemon(true);
+        final Thread t = ASSET_THREADS.newThread(r);
         t.setPriority(Thread.MIN_PRIORITY + 1);
         return t;
     });

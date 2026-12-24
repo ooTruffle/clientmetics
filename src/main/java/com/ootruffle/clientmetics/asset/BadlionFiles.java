@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.asset;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.net.Http;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -10,8 +11,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -253,32 +252,6 @@ public final class BadlionFiles {
     }
 
     private static byte[] download(String url) throws IOException {
-        final HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(15_000);
-        connection.setReadTimeout(20_000);
-        connection.setRequestProperty("User-Agent", "Clientmetics");
-        connection.setInstanceFollowRedirects(true);
-        try {
-            final int status = connection.getResponseCode();
-            if (status != 200) {
-                throw new IOException("HTTP " + status + " for " + url);
-            }
-            try (InputStream in = connection.getInputStream()) {
-                final ByteArrayOutputStream out = new ByteArrayOutputStream();
-                final byte[] buffer = new byte[8192];
-                int total = 0;
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    total += read;
-                    if (total > MAX_DOWNLOAD) {
-                        throw new IOException("too large: " + url);
-                    }
-                    out.write(buffer, 0, read);
-                }
-                return out.toByteArray();
-            }
-        } finally {
-            connection.disconnect();
-        }
+        return Http.get(url).timeouts(15_000, 20_000).fetch(MAX_DOWNLOAD);
     }
 }

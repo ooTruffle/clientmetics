@@ -22,6 +22,7 @@
   "mixins": [
     "mixins.${mod_id}.json",
     "mixins.${mod_id}.waveycapes.json",
+    "mixins.${mod_id}.bettercloaks.json",
     "mixins.${mod_id}.polyplus.json"
   ],
   "depends": {

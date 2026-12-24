@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.cosmetic;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.VeloFiles;
 import com.ootruffle.clientmetics.net.VeloApi;
 import com.ootruffle.clientmetics.platform.Game;
@@ -9,7 +10,6 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -32,11 +32,7 @@ public final class VeloCosmeticManager {
     private static final long MIN_BACKOFF_MS = 60_000;
     private static final long MAX_BACKOFF_MS = 600_000;
 
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-Velo");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WORKER = Workers.single("Clientmetics-Velo");
     private static final AtomicBoolean BUSY = new AtomicBoolean();
 
     /** UUID to cape texture path. Replaced whole by the worker. */

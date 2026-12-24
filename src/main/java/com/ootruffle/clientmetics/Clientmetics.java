@@ -38,6 +38,22 @@ public final class Clientmetics implements ModInitializer {
 
     public static final Logger LOGGER = LogManager.getLogger("Clientmetics");
 
+    /**
+     * Logs, with its stack trace, a failure that's otherwise handled quietly (a fallback is used), but
+     * only with debug logging on: these can repeat every frame or for every file.
+     */
+    public static void debug(String what, Throwable e) {
+        boolean on;
+        try {
+            on = Config.get().debug;
+        } catch (RuntimeException notLoaded) {
+            on = false;
+        }
+        if (on) {
+            LOGGER.info(what, e);
+        }
+    }
+
     @Override
     public void init() {
         com.ootruffle.clientmetics.platform.Game.set(new com.ootruffle.clientmetics.platform.LegacyGame());

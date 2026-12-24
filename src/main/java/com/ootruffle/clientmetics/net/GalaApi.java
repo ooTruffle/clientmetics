@@ -10,11 +10,9 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -109,12 +107,7 @@ public final class GalaApi {
             throw new IOException("Gala cosmetic " + cosmetic.id() + " has no usable hash");
         }
         final byte[] bytes = request("GET", cosmetic.url(), null, null, maxBytes);
-        final String actual;
-        try {
-            actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IOException(e);
-        }
+        final String actual = Hashes.sha256(bytes);
         if (!actual.equalsIgnoreCase(cosmetic.hash())) {
             throw new IOException("Gala cosmetic " + cosmetic.id() + " doesn't match its hash");
         }

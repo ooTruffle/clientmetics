@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.cosmetic;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.DawnCatalog;
 import com.ootruffle.clientmetics.compat.ClientTagCompat;
 import com.ootruffle.clientmetics.net.DawnAuthenticator;
@@ -16,7 +17,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import com.ootruffle.clientmetics.platform.Game;
 
@@ -46,11 +46,7 @@ public final class DawnCosmeticManager {
 
     private static final Map<UUID, DawnCosmeticSnapshot> OUTFITS = new ConcurrentHashMap<>();
     private static final AtomicReference<Set<UUID>> PENDING = new AtomicReference<>();
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-Dawn");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WORKER = Workers.single("Clientmetics-Dawn");
     /** Written by the worker; read by the socket's thread when a snapshot arrives. */
     private static final Set<UUID> tracked = ConcurrentHashMap.newKeySet();
 

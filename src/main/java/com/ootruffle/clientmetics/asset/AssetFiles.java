@@ -2,17 +2,14 @@ package com.ootruffle.clientmetics.asset;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
-import com.ootruffle.clientmetics.net.LunarSocket;
-import java.io.ByteArrayOutputStream;
+import com.ootruffle.clientmetics.net.Hashes;
+import com.ootruffle.clientmetics.net.Http;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -29,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class AssetFiles {
 
-    private static final long MAX_DOWNLOAD = 32L * 1024 * 1024;
+    static final long MAX_DOWNLOAD = 32L * 1024 * 1024;
 
     /** Hashes the CDN didn't serve, so they aren't asked for again this session. */
     private static final Set<String> failedDownloads = ConcurrentHashMap.newKeySet();
@@ -88,14 +85,14 @@ public final class AssetFiles {
 
     private static Path findLocal(String clean) {
         for (Path base : new Path[]{LunarInstall.jitCache(), LunarInstall.textures()}) {
-            final Path file = base.resolve(clean);
-            if (Files.isRegularFile(file)) {
+            final Path file = inside(base, clean);
+            if (file != null && Files.isRegularFile(file)) {
                 return file;
             }
         }
         for (Path base : new Path[]{RemoteCatalog.dir(), ownCache()}) {
-            final Path file = base.resolve(clean);
-            if (Files.isRegularFile(file)) {
+            final Path file = inside(base, clean);
+            if (file != null && Files.isRegularFile(file)) {
                 return file;
             }
         }
@@ -143,26 +140,16 @@ public final class AssetFiles {
             throw new FileNotFoundException(path + " (download failed before)");
         }
         try {
-            final HttpURLConnection conn = (HttpURLConnection) new URL(RemoteCatalog.cdnBase() + info.sha1).openConnection();
-            conn.setConnectTimeout(10_000);
-            conn.setReadTimeout(20_000);
-            conn.setRequestProperty("User-Agent", LunarSocket.USER_AGENT);
-            if (conn.getResponseCode() != 200) {
-                throw new IOException("HTTP " + conn.getResponseCode());
-            }
-            final byte[] data;
-            try (InputStream in = conn.getInputStream()) {
-                data = readLimited(in);
-            }
-            final String sha1 = sha1(data);
+            final byte[] data = Http.get(RemoteCatalog.cdnBase() + info.sha1).fetch(MAX_DOWNLOAD);
+            final String sha1 = Hashes.sha1(data);
             if (!sha1.equalsIgnoreCase(info.sha1)) {
                 throw new IOException("SHA-1 mismatch (got " + sha1 + ")");
             }
-            final Path target = ownCache().resolve(path);
-            Files.createDirectories(target.getParent());
-            final Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-            Files.write(tmp, data);
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            final Path target = inside(ownCache(), path);
+            if (target == null) {
+                throw new IOException("bad path " + path);
+            }
+            Http.writeAtomically(target, data);
             if (Config.get().debug) {
                 Clientmetics.LOGGER.info("Downloaded {} ({} bytes)", path, data.length);
             }
@@ -173,29 +160,23 @@ public final class AssetFiles {
         }
     }
 
-    static byte[] readLimited(InputStream in) throws IOException {
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        final byte[] buf = new byte[16384];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            out.write(buf, 0, n);
-            if (out.size() > MAX_DOWNLOAD) {
-                throw new IOException("file too large");
-            }
+    /**
+     * {@code name} under {@code base}, or null if it would leave it: names come from remote catalogues,
+     * and an absolute or drive-relative one ({@code C:/...}, {@code /...}) escapes despite having no "..".
+     */
+    static Path inside(Path base, String name) {
+        try {
+            final Path root = base.toAbsolutePath().normalize();
+            final Path file = root.resolve(name).normalize();
+            return file.startsWith(root) && !file.equals(root) ? file : null;
+        } catch (InvalidPathException e) {
+            return null;
         }
-        return out.toByteArray();
     }
 
-    static String sha1(byte[] data) {
-        try {
-            final StringBuilder hex = new StringBuilder();
-            for (byte b : MessageDigest.getInstance("SHA-1").digest(data)) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+    /** A cosmetic file read from the network, at most {@link #MAX_DOWNLOAD} bytes. */
+    static byte[] readLimited(InputStream in) throws IOException {
+        return Http.readLimited(in, MAX_DOWNLOAD);
     }
 
 }

@@ -43,6 +43,8 @@ public final class DevAutotest {
     private static final boolean UPDATER = DEV && "updater".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     /** {@code CLIENTMETICS_AUTOTEST=sneak}: Essential clothing standing and sneaking (see {@link SneakAutotest}). */
     private static final boolean SNEAK = DEV && "sneak".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
+    /** {@code CLIENTMETICS_AUTOTEST=hood}: hoods pushed by the cape (see {@link HoodAutotest}). */
+    private static final boolean HOOD = DEV && "hood".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     /** {@code CLIENTMETICS_AUTOTEST=minime}: Lunar's Mini Me balloon and hat (see {@link MiniMeAutotest}). */
     private static final boolean MINIME = DEV && "minime".equals(System.getenv("CLIENTMETICS_AUTOTEST"));
     /** {@code CLIENTMETICS_AUTOTEST=commands}: the chat commands, typed into chat (see {@link CommandAutotest}). */
@@ -82,6 +84,9 @@ public final class DevAutotest {
         }
         if (SNEAK) {
             SneakAutotest.tick();
+        }
+        if (HOOD) {
+            HoodAutotest.tick();
         }
         if (CAPES) {
             ServerCapeAutotest.tick();

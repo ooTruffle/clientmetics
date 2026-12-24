@@ -18,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -443,8 +442,9 @@ public final class Updater {
                 Files.deleteIfExists(Path.of(staged));
             }
             Files.deleteIfExists(dir().resolve(PENDING_FILE));
-        } catch (Exception ignored) {
+        } catch (Exception e) {
             // Left for next time.
+            Clientmetics.LOGGER.warn("Couldn't finish installing the Clientmetics update; trying again next launch: {}", e.toString());
         }
     }
 
@@ -534,15 +534,7 @@ public final class Updater {
     }
 
     private static String sha256(byte[] data) {
-        try {
-            final StringBuilder hex = new StringBuilder();
-            for (byte b : MessageDigest.getInstance("SHA-256").digest(data)) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        return com.ootruffle.clientmetics.net.Hashes.sha256(data);
     }
 
 }

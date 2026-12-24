@@ -59,8 +59,8 @@ loom {
     runConfigs.remove(runConfigs["server"])
 }
 
-// Compile-only stubs of the few PolyPlus classes the optional PolyPlus mixins name, so the build
-// doesn't need PolyPlus's jar. Never bundled: the real classes come from PolyPlus at runtime.
+// Compile-only stubs of the few PolyPlus, WaveyCapes and BetterCloaks classes the optional mixins
+// name, so the build doesn't need their jars. Never bundled: the real classes come from those mods.
 val polyplusStubs: SourceSet = sourceSets.create("polyplusStubs")
 
 dependencies {
@@ -120,6 +120,12 @@ dependencies {
         modLocalRuntime(fileTree("libs/devcompat") { include("*.jar") })
         // fabric-language-kotlin nests the Kotlin stdlib, which a dev run doesn't unpack.
         localRuntime("org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion")
+    }
+
+    // Dev runs only: extra mod jars to load, as -Pclientmetics.devMods=<path>;<path> (a cape mod, for
+    // CLIENTMETICS_AUTOTEST=hood). Never bundled.
+    providers.gradleProperty("clientmetics.devMods").orNull?.split(";")?.filter { it.isNotBlank() }?.let {
+        modLocalRuntime(files(it))
     }
 
     // Lunar's textures are WebP, which 1.8.9's ImageIO can't read. TwelveMonkeys is pure Java;

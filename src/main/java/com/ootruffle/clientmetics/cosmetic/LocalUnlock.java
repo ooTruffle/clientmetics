@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.net.ProtoMessage;
 import com.ootruffle.clientmetics.platform.Game;
 import java.io.IOException;
@@ -23,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Local unlock mode, turned on with the JVM launch argument {@code -Dclientmetics.unlockAll=true}.
@@ -46,11 +46,7 @@ public final class LocalUnlock {
     static final String NOTE = " (local only, not synced)";
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-LocalUnlock");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WRITER = Workers.single("Clientmetics-LocalUnlock");
 
     /** One account's local outfits; null fields mean "nothing picked here for that client yet". */
     private static final class Own {

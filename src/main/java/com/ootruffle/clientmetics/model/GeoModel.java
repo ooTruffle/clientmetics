@@ -34,6 +34,16 @@ public final class GeoModel {
         final List<Bone> children = new ArrayList<>();
         int displayList = -1;
         boolean root;
+        /** The bone this one hangs from, or null for a top-level one. */
+        public Bone parent;
+        /** For a hood hanging down the back: its box, so the cape can push it; otherwise null. */
+        public Box hangingHood;
+        /** How the cape moves it, worked out by the renderer the first time it's needed. */
+        public Object capeMount;
+        /** Points all over its cubes, for the cape to push against. */
+        private float[] surface;
+        /** {@link GeoModel#cloud} at rest, kept: most cosmetics in the cape's way never animate. */
+        private float[] restCloud;
 
         /** A top-level bone (no parent, or a parent the file doesn't define). */
         public boolean isRoot() {
@@ -45,6 +55,222 @@ public final class GeoModel {
             this.parentName = parentName;
             this.pivot = pivot;
             this.rotation = rotation;
+        }
+
+        /** Its name and those of everything under it. */
+        public void names(StringBuilder out) {
+            out.append(name).append(' ');
+            for (Bone child : children) {
+                child.names(out);
+            }
+        }
+
+        /** Whether a hanging hood, which is pushed on its own, is under it. */
+        public boolean holdsHood() {
+            for (Bone child : children) {
+                if (child.hangingHood != null || child.holdsHood()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private float[] surface() {
+            if (surface == null) {
+                final Points out = new Points();
+                for (float[] q : quads) {
+                    out.quad(q, 5);
+                }
+                surface = out.toArray();
+            }
+            return surface;
+        }
+    }
+
+    /** Collects x, y, z points. */
+    static final class Points {
+        /** How far apart points on a face are, at most, in its own units. */
+        private static final float SPACING = 2.5F;
+        private static final int MOST = 8;
+        private float[] data = new float[96];
+        private int size;
+
+        void add(float x, float y, float z) {
+            if (size + 3 > data.length) {
+                data = java.util.Arrays.copyOf(data, data.length * 2);
+            }
+            data[size++] = x;
+            data[size++] = y;
+            data[size++] = z;
+        }
+
+        /** A grid over a quad of 4 corners, {@code stride} floats apart. */
+        void quad(float[] q, int stride) {
+            final int across = steps(q, 0, stride);
+            final int down = steps(q, 0, stride * 3);
+            for (int i = 0; i <= across; i++) {
+                for (int j = 0; j <= down; j++) {
+                    final float u = i / (float) across;
+                    final float v = j / (float) down;
+                    add(q[0] + (q[stride] - q[0]) * u + (q[stride * 3] - q[0]) * v,
+                            q[1] + (q[stride + 1] - q[1]) * u + (q[stride * 3 + 1] - q[1]) * v,
+                            q[2] + (q[stride + 2] - q[2]) * u + (q[stride * 3 + 2] - q[2]) * v);
+                }
+            }
+        }
+
+        private static int steps(float[] q, int a, int b) {
+            final float dx = q[b] - q[a];
+            final float dy = q[b + 1] - q[a + 1];
+            final float dz = q[b + 2] - q[a + 2];
+            return Math.max(1, Math.min(MOST, (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) / SPACING)));
+        }
+
+        float[] toArray() {
+            return java.util.Arrays.copyOf(data, size);
+        }
+    }
+
+    /**
+     * Points all over a bone and everything under it, in the space the bone is drawn in, posed by
+     * {@code hook} (or at rest with null). Must match {@link #renderBone}'s transforms. The array may be
+     * shared between calls: don't change it.
+     */
+    public static float[] cloud(Bone bone, BoneHook hook) {
+        if (hook == null || atRest(bone, hook)) {
+            if (bone.restCloud == null) {
+                bone.restCloud = build(bone, null);
+            }
+            return bone.restCloud;
+        }
+        return build(bone, hook);
+    }
+
+    /** Whether nothing under {@code bone} is posed or left out this time, so it's in its rest shape. */
+    private static boolean atRest(Bone bone, BoneHook hook) {
+        if (hook.skip(bone) || hook.pose(bone) != null) {
+            return false;
+        }
+        for (Bone child : bone.children) {
+            if (!atRest(child, hook)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static float[] build(Bone bone, BoneHook hook) {
+        final Points out = new Points();
+        final double[] identity = {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+        collect(bone, hook, identity, out);
+        return out.toArray();
+    }
+
+    /** {@code m} is three rows of a rotation and scale, then an offset. */
+    private static void collect(Bone bone, BoneHook hook, double[] m, Points out) {
+        if (hook != null && hook.skip(bone)) {
+            return;
+        }
+        final GeoAnimation.Pose pose = hook == null ? null : hook.pose(bone);
+        double[] at = m;
+        if (pose != null || bone.rotation[0] != 0 || bone.rotation[1] != 0 || bone.rotation[2] != 0) {
+            final double rx = Math.toRadians(-(bone.rotation[0] + (pose == null ? 0 : pose.rotation[0])));
+            final double ry = Math.toRadians(-(bone.rotation[1] + (pose == null ? 0 : pose.rotation[1])));
+            final double rz = Math.toRadians(bone.rotation[2] + (pose == null ? 0 : pose.rotation[2]));
+            final double cx = Math.cos(rx);
+            final double sx = Math.sin(rx);
+            final double cy = Math.cos(ry);
+            final double sy = Math.sin(ry);
+            final double cz = Math.cos(rz);
+            final double sz = Math.sin(rz);
+            final double[] r = {
+                cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx,
+                sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
+                -sy, cy * sx, cy * cx};
+            final double[] move = {bone.pivot[0], bone.pivot[1], bone.pivot[2]};
+            if (pose != null) {
+                if (pose.scale[0] == 0 && pose.scale[1] == 0 && pose.scale[2] == 0) {
+                    return;
+                }
+                for (int i = 0; i < 9; i++) {
+                    r[i] *= pose.scale[i % 3];
+                }
+                move[0] -= pose.position[0];
+                move[1] += pose.position[1];
+                move[2] += pose.position[2];
+            }
+            for (int row = 0; row < 3; row++) {
+                move[row] -= r[row * 3] * bone.pivot[0] + r[row * 3 + 1] * bone.pivot[1] + r[row * 3 + 2] * bone.pivot[2];
+            }
+            at = new double[12];
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 3; col++) {
+                    at[row * 3 + col] = m[row * 3] * r[col] + m[row * 3 + 1] * r[3 + col] + m[row * 3 + 2] * r[6 + col];
+                }
+                at[9 + row] = m[row * 3] * move[0] + m[row * 3 + 1] * move[1] + m[row * 3 + 2] * move[2] + m[9 + row];
+            }
+        }
+        final float[] p = bone.surface();
+        for (int i = 0; i < p.length; i += 3) {
+            out.add((float) (at[0] * p[i] + at[1] * p[i + 1] + at[2] * p[i + 2] + at[9]),
+                    (float) (at[3] * p[i] + at[4] * p[i + 1] + at[5] * p[i + 2] + at[10]),
+                    (float) (at[6] * p[i] + at[7] * p[i + 1] + at[8] * p[i + 2] + at[11]));
+        }
+        for (Bone child : bone.children) {
+            collect(child, hook, at, out);
+        }
+    }
+
+    /** Works out each bone's pose once per drawing, as animations may change variables as they go. */
+    public static final class Poses {
+        private final Map<Bone, GeoAnimation.Pose> known = new java.util.IdentityHashMap<>();
+
+        public GeoAnimation.Pose get(Bone bone, java.util.function.Function<Bone, GeoAnimation.Pose> pose) {
+            if (known.containsKey(bone)) {
+                return known.get(bone);
+            }
+            final GeoAnimation.Pose made = pose.apply(bone);
+            known.put(bone, made);
+            return made;
+        }
+    }
+
+    /** A bone's extent in pixels (Y up from the feet, Z towards the back). */
+    public static final class Box {
+        /** Furthest it reaches to either side of the middle. */
+        public float halfWidth;
+        public float minY = Float.MAX_VALUE;
+        public float maxY = -Float.MAX_VALUE;
+        public float minZ = Float.MAX_VALUE;
+        public float maxZ = -Float.MAX_VALUE;
+
+        private void add(Bone bone) {
+            for (float[] q : bone.quads) {
+                for (int i = 0; i < 4; i++) {
+                    halfWidth = Math.max(halfWidth, Math.abs(q[i * 5]));
+                    minY = Math.min(minY, q[i * 5 + 1]);
+                    maxY = Math.max(maxY, q[i * 5 + 1]);
+                    minZ = Math.min(minZ, q[i * 5 + 2]);
+                    maxZ = Math.max(maxZ, q[i * 5 + 2]);
+                }
+            }
+            for (Bone child : bone.children) {
+                add(child);
+            }
+        }
+
+        /**
+         * The box of a hood worn down: a bone named for a hood, entirely behind the wearer's neck.
+         * One that's up (round the head) or a shoulder cloak reaches in front of the back.
+         */
+        private static Box hangingHood(Bone bone) {
+            if (!bone.name.toLowerCase(java.util.Locale.ROOT).contains("hood")
+                    || bone.rotation[0] != 0 || bone.rotation[1] != 0 || bone.rotation[2] != 0) {
+                return null;
+            }
+            final Box box = new Box();
+            box.add(bone);
+            return box.minZ >= 0 && box.maxZ > 3 && box.minY >= 14 && box.minY < 23 && box.maxY <= 28 ? box : null;
         }
     }
 
@@ -115,12 +341,25 @@ public final class GeoModel {
             final Bone parent = bone.parentName == null ? null : byName.get(bone.parentName);
             if (parent != null && parent != bone) {
                 parent.children.add(bone);
+                bone.parent = parent;
             } else {
                 bone.root = true;
                 model.roots.add(bone);
             }
         }
+        // From the roots down, so a hood's own sub-bones are never taken for a second hood whatever
+        // order the file lists them in (and bones in a parent loop, which are never drawn, are left out).
+        for (Bone top : model.roots) {
+            markHoods(top, false);
+        }
         return model;
+    }
+
+    private static void markHoods(Bone bone, boolean underHood) {
+        bone.hangingHood = underHood ? null : Box.hangingHood(bone);
+        for (Bone child : bone.children) {
+            markHoods(child, underHood || bone.hangingHood != null);
+        }
     }
 
     /** Whether the model has nothing to draw (only locators, as particle effects have). */

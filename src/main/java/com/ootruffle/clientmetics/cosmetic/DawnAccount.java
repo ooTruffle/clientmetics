@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.cosmetic;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.DawnCatalog;
 import com.ootruffle.clientmetics.net.DawnApi;
 import com.ootruffle.clientmetics.net.DawnAuthenticator;
@@ -16,7 +17,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Your own Dawn account, for the wardrobe: which cosmetics you own and what's in each slot.
@@ -53,11 +53,7 @@ public final class DawnAccount {
         }
     }
 
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        final Thread t = new Thread(r, "Clientmetics-DawnAccount");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ExecutorService WORKER = Workers.single("Clientmetics-DawnAccount");
 
     private static volatile State state;
     private static volatile String status = "";

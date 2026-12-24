@@ -1,6 +1,8 @@
 package com.ootruffle.clientmetics.render;
 
+import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.GalaCapes;
 import com.ootruffle.clientmetics.cosmetic.GalaCosmeticManager;
 import com.ootruffle.clientmetics.cosmetic.LocalUnlock;
@@ -12,7 +14,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import net.minecraft.entity.EntityLivingBase;
 
 /**
@@ -24,11 +25,7 @@ import net.minecraft.entity.EntityLivingBase;
  */
 final class GalaWardrobe extends WardrobeSource {
 
-    private static final Executor WORKER = Executors.newSingleThreadExecutor(task -> {
-        final Thread thread = new Thread(task, "Clientmetics-GalaWardrobe");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final Executor WORKER = Workers.single("Clientmetics-GalaWardrobe");
 
     private record Result(GalaApi.Wardrobe wardrobe, String status, boolean signedIn) {}
 
@@ -89,6 +86,7 @@ final class GalaWardrobe extends WardrobeSource {
                 GalaCapes.remember(loaded.owned().values());
                 return new Result(loaded, LocalUnlock.ENABLED ? "Gala is read-only in local unlock mode." : "", true);
             } catch (Exception e) {
+                Clientmetics.LOGGER.warn("Couldn't load Gala wardrobe: {}", e.toString());
                 return new Result(null, "Couldn't load your Gala cosmetics. Check your Minecraft login and try Refresh.", false);
             }
         }, WORKER);
@@ -118,6 +116,7 @@ final class GalaWardrobe extends WardrobeSource {
             } catch (IOException e) {
                 return new Result(null, e.getMessage() + ". Use Refresh to reload Gala.", false);
             } catch (Exception e) {
+                Clientmetics.LOGGER.warn("Couldn't save Gala outfit: {}", e.toString());
                 return new Result(null, "Couldn't save your Gala outfit. Use Refresh to reload Gala.", false);
             }
         }, WORKER);

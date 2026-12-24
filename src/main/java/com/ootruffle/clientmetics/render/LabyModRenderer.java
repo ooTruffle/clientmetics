@@ -189,6 +189,9 @@ final class LabyModRenderer {
         return previous + (current - previous) * partialTicks;
     }
 
+    private static final java.util.regex.Pattern TEXTURE_ID = java.util.regex.Pattern.compile("[0-9a-f]{32}");
+    private static final java.util.regex.Pattern STRENGTH = java.util.regex.Pattern.compile("[0-9]{1,3}");
+
     /** LabyMod's named layer bones show alternate meshes for textures, skin types, and positions. */
     static boolean visibleLayer(String bone, String textureId, boolean slim, boolean rightSide) {
         if (!bone.startsWith("layer_")) {
@@ -209,7 +212,7 @@ final class LabyModRenderer {
                 break;
             default:
                 final String variant = selector.replace("-", "");
-                if (!variant.matches("[0-9a-f]{32}")) {
+                if (!TEXTURE_ID.matcher(variant).matches()) {
                     return true;
                 }
                 matches = variant.equals(textureId);
@@ -232,6 +235,10 @@ final class LabyModRenderer {
     /** The RGB options tint named bones and their children. */
     private static final class BoneAppearance implements GeoModel.BoneHook {
         private final Item item;
+        private final GeoModel.Poses poses = new GeoModel.Poses();
+        private final boolean pushed;
+        /** The bone being drawn that the cape has moved, with everything under it. */
+        private GeoModel.Bone moved;
         private final boolean slim;
         private final GeoAnimation animation;
         private final Molang.Scope scope;
@@ -246,6 +253,8 @@ final class LabyModRenderer {
 
         BoneAppearance(Item item, boolean slim, GeoAnimation animation, Molang.Scope scope, int light, int customColour) {
             this.item = item;
+            this.pushed = CapeShape.isActive() && item.pet() == PetPlacement.NONE
+                    && !List.of("CLOAK", "PETS", "AURA", "AURAS", "UNDERGLOW").contains(item.category());
             this.slim = slim;
             this.animation = animation;
             this.scope = scope;
@@ -267,10 +276,15 @@ final class LabyModRenderer {
         public void beforeBone(GeoModel.Bone bone) {
             tints.push(tint);
             glows.push(glow);
+            // Its geometry is measured from the shoulders.
+            if (pushed && moved == null && CapePush.bone(bone, this, "HEAD".equals(item.attachment()),
+                    "WING".equals(item.category()), 24)) {
+                moved = bone;
+            }
             final String name = bone.name.toLowerCase(Locale.ROOT);
             if ("glow".equals(name) || name.startsWith("glow_")) {
                 final String[] parts = name.split("_", 3);
-                final int strength = parts.length > 1 && parts[1].matches("[0-9]{1,3}")
+                final int strength = parts.length > 1 && STRENGTH.matcher(parts[1]).matches()
                         ? Math.min(100, Integer.parseInt(parts[1])) : 100;
                 setGlow(strength);
             }
@@ -282,6 +296,9 @@ final class LabyModRenderer {
 
         @Override
         public void afterBone(GeoModel.Bone bone) {
+            if (moved == bone) {
+                moved = null;
+            }
             setTint(tints.pop());
             setGlow(glows.pop());
         }
@@ -307,8 +324,10 @@ final class LabyModRenderer {
             if (animation == null) {
                 return null;
             }
-            final GeoAnimation.Pose pose = new GeoAnimation.Pose();
-            return animation.poseRepeating(bone.name, time, scope, pose) ? pose : null;
+            return poses.get(bone, b -> {
+                final GeoAnimation.Pose pose = new GeoAnimation.Pose();
+                return animation.poseRepeating(b.name, time, scope, pose) ? pose : null;
+            });
         }
     }
 }

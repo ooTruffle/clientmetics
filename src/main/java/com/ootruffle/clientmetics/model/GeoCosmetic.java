@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.asset.AssetFiles;
 import com.ootruffle.clientmetics.asset.Catalog;
 import com.ootruffle.clientmetics.asset.DawnCatalog;
@@ -575,6 +576,7 @@ public final class GeoCosmetic {
                 }
             }
         } catch (Exception e) {
+            Clientmetics.debug("Couldn't read a cosmetic's settings", e);
             return null;
         }
         return null;
@@ -619,6 +621,7 @@ public final class GeoCosmetic {
                 }
             }
         } catch (Exception e) {
+            Clientmetics.debug("Couldn't read a cosmetic's bone-hiding rules", e);
             return; // No rules: everything is drawn.
         }
         geo.hidesBonesOf = external;
@@ -669,6 +672,7 @@ public final class GeoCosmetic {
             }
             return out;
         } catch (Exception e) {
+            Clientmetics.debug("Couldn't read a cosmetic's armour slots", e);
             return new int[0]; // A settings file we can't read just means no armour hiding.
         }
     }

@@ -2,20 +2,17 @@ package com.ootruffle.clientmetics.asset;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
-import com.ootruffle.clientmetics.net.LunarSocket;
+import com.ootruffle.clientmetics.net.Hashes;
+import com.ootruffle.clientmetics.net.Http;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -367,27 +364,14 @@ public final class EssentialFiles {
             throw new IOException("asset URL isn't absolute: " + asset.url);
         }
         try {
-            final HttpURLConnection conn = (HttpURLConnection) new URL(asset.url).openConnection();
-            conn.setConnectTimeout(10_000);
-            conn.setReadTimeout(30_000);
-            conn.setRequestProperty("User-Agent", LunarSocket.USER_AGENT);
-            if (conn.getResponseCode() != 200) {
-                throw new IOException("HTTP " + conn.getResponseCode() + " from " + asset.url);
-            }
-            final byte[] data;
-            try (InputStream in = conn.getInputStream()) {
-                data = AssetFiles.readLimited(in);
-            }
+            final byte[] data = Http.get(asset.url).timeouts(10_000, 30_000).fetch(AssetFiles.MAX_DOWNLOAD);
             verify(data, asset.checksum, asset.url);
 
             final Path target = cacheDir().resolve(safe(id)).resolve(path).normalize();
             if (!target.startsWith(cacheDir())) {
                 throw new IOException("bad asset path " + path);
             }
-            Files.createDirectories(target.getParent());
-            final Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-            Files.write(tmp, data);
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            Http.writeAtomically(target, data);
             if (Config.get().debug) {
                 Clientmetics.LOGGER.info("Fetched Essential {} ({} bytes)", path, data.length);
             }
@@ -410,28 +394,12 @@ public final class EssentialFiles {
         }
         final String expected = checksum.trim().toLowerCase(Locale.ROOT);
         for (String algorithm : new String[]{"SHA-256", "SHA-1", "MD5"}) {
-            try {
-                if (hex(data, algorithm).equals(expected)) {
-                    return;
-                }
-            } catch (IOException ignored) {
-                // Algorithm unavailable; try the next one.
+            if (Hashes.hex(algorithm, data).equals(expected)) {
+                return;
             }
         }
         Clientmetics.LOGGER.warn("Essential asset checksum ({}) matched no known digest for {}; using it anyway",
                 checksum, url);
-    }
-
-    private static String hex(byte[] data, String algorithm) throws IOException {
-        try {
-            final StringBuilder out = new StringBuilder();
-            for (byte b : MessageDigest.getInstance(algorithm).digest(data)) {
-                out.append(String.format("%02x", b));
-            }
-            return out.toString();
-        } catch (Exception e) {
-            throw new IOException("couldn't hash the download", e);
-        }
     }
 
     /** Keeps ids and file paths from escaping the cache directory. */

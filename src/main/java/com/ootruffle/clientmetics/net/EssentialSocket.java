@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.ootruffle.clientmetics.Clientmetics;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
@@ -282,8 +283,9 @@ public final class EssentialSocket implements WebSocket.Listener {
         }
         try {
             listener.onPacket(name, frame.body);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
             // A packet we can't read shouldn't take the connection down.
+            Clientmetics.debug("Couldn't handle Essential packet " + name, e);
         }
     }
 
@@ -336,8 +338,9 @@ public final class EssentialSocket implements WebSocket.Listener {
             partial.reset();
             try {
                 onMessage(message);
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException e) {
                 // A malformed frame shouldn't take the socket down.
+                Clientmetics.debug("Couldn't read an Essential frame", e);
             }
         }
         webSocket.request(1);

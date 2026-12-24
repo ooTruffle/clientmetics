@@ -2,6 +2,7 @@ package com.ootruffle.clientmetics.cosmetic;
 
 import com.ootruffle.clientmetics.Clientmetics;
 import com.ootruffle.clientmetics.Config;
+import com.ootruffle.clientmetics.Workers;
 import com.ootruffle.clientmetics.asset.AuroraCapes;
 import com.ootruffle.clientmetics.net.AuroraApi;
 import com.ootruffle.clientmetics.platform.Game;
@@ -13,7 +14,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 
 /** Refreshes equipped Aurora capes for nearby players and the local account. */
 public final class AuroraCosmeticManager {
@@ -21,11 +21,7 @@ public final class AuroraCosmeticManager {
     private static final long REFRESH_MS = 30_000;
     private static final long RETRY_MS = 60_000;
     private static final long SCAN_MS = 2_000;
-    private static final Executor WORKER = Executors.newSingleThreadExecutor(task -> {
-        final Thread thread = new Thread(task, "Clientmetics-Aurora");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final Executor WORKER = Workers.single("Clientmetics-Aurora");
 
     private record Result(long generation, Map<UUID, UUID> players, Map<UUID, String> capes, boolean success) {}
 

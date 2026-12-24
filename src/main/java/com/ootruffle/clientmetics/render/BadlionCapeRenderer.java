@@ -41,37 +41,44 @@ public final class BadlionCapeRenderer {
         try {
             GlStateManager.color(1f, 1f, 1f, 1f);
             GlStateManager.translate(0f, 0f, 0.125f);
-            final double dx = player.prevChasingPosX + (player.chasingPosX - player.prevChasingPosX) * partialTicks
-                    - (player.prevPosX + (player.posX - player.prevPosX) * partialTicks);
-            final double dy = player.prevChasingPosY + (player.chasingPosY - player.prevChasingPosY) * partialTicks
-                    - (player.prevPosY + (player.posY - player.prevPosY) * partialTicks);
-            final double dz = player.prevChasingPosZ + (player.chasingPosZ - player.prevChasingPosZ) * partialTicks
-                    - (player.prevPosZ + (player.posZ - player.prevPosZ) * partialTicks);
-            final float yaw = player.prevRenderYawOffset + (player.renderYawOffset - player.prevRenderYawOffset) * partialTicks;
-            final double sin = Math.sin(yaw * Math.PI / 180.0);
-            final double cos = -Math.cos(yaw * Math.PI / 180.0);
-            float swing = (float) dy * 10f;
-            swing = Math.max(-6f, Math.min(32f, swing));
-            float side = (float) (dx * sin + dz * cos) * 100f;
-            float strafe = (float) (dx * cos - dz * sin) * 100f;
-            if (side < 0f) {
-                side = 0f;
-            }
-            final float cameraYaw = player.prevCameraYaw + (player.cameraYaw - player.prevCameraYaw) * partialTicks;
-            final float walked = player.prevDistanceWalkedModified
-                    + (player.distanceWalkedModified - player.prevDistanceWalkedModified) * partialTicks;
-            swing += net.minecraft.util.MathHelper.sin(walked * 6f) * 32f * cameraYaw;
-            if (player.isSneaking()) {
-                swing += 25f;
-            }
-            GlStateManager.rotate(6f + side / 2f + swing, 1f, 0f, 0f);
-            GlStateManager.rotate(strafe / 2f, 0f, 0f, 1f);
-            GlStateManager.rotate(-strafe / 2f, 0f, 1f, 0f);
+            CapeShape.recordVanilla(player, partialTicks);
+            final float[] swing = vanillaSwing(player, partialTicks);
+            GlStateManager.rotate(swing[0], 1f, 0f, 0f);
+            GlStateManager.rotate(swing[1] / 2f, 0f, 0f, 1f);
+            GlStateManager.rotate(-swing[1] / 2f, 0f, 1f, 0f);
             GlStateManager.rotate(180f, 0f, 1f, 0f);
             return render(player, partialTicks);
         } finally {
             GlStateManager.popMatrix();
         }
+    }
+
+    /** The vanilla cape's swing in degrees: how far it lifts off the back, and its sideways strafe (applied halved). */
+    static float[] vanillaSwing(AbstractClientPlayer player, float partialTicks) {
+        final double dx = player.prevChasingPosX + (player.chasingPosX - player.prevChasingPosX) * partialTicks
+                - (player.prevPosX + (player.posX - player.prevPosX) * partialTicks);
+        final double dy = player.prevChasingPosY + (player.chasingPosY - player.prevChasingPosY) * partialTicks
+                - (player.prevPosY + (player.posY - player.prevPosY) * partialTicks);
+        final double dz = player.prevChasingPosZ + (player.chasingPosZ - player.prevChasingPosZ) * partialTicks
+                - (player.prevPosZ + (player.posZ - player.prevPosZ) * partialTicks);
+        final float yaw = player.prevRenderYawOffset + (player.renderYawOffset - player.prevRenderYawOffset) * partialTicks;
+        final double sin = Math.sin(yaw * Math.PI / 180.0);
+        final double cos = -Math.cos(yaw * Math.PI / 180.0);
+        float swing = (float) dy * 10f;
+        swing = Math.max(-6f, Math.min(32f, swing));
+        float side = (float) (dx * sin + dz * cos) * 100f;
+        float strafe = (float) (dx * cos - dz * sin) * 100f;
+        if (side < 0f) {
+            side = 0f;
+        }
+        final float cameraYaw = player.prevCameraYaw + (player.cameraYaw - player.prevCameraYaw) * partialTicks;
+        final float walked = player.prevDistanceWalkedModified
+                + (player.distanceWalkedModified - player.prevDistanceWalkedModified) * partialTicks;
+        swing += net.minecraft.util.MathHelper.sin(walked * 6f) * 32f * cameraYaw;
+        if (player.isSneaking()) {
+            swing += 25f;
+        }
+        return new float[]{6f + side / 2f + swing, strafe};
     }
 
     /** Starts loading the cape model and atlas as soon as an outfit is known, before it renders. */
