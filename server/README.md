@@ -24,6 +24,7 @@ node server.mjs
 | `ITEMS_FILE` | `items.json` next to `server.mjs` | Their settings, who may use them, and what each player picked. |
 | `ADMIN_PASSWORD` | (unset) | Turns on the `/admin` page (behind the browser's password prompt) and the endpoints behind it (also used by `upload-cape.mjs`). Without it everything can still be set by hand in the JSON files. |
 | `EXTRAS_FILE` | `extras.json` next to `server.mjs` | Who could wear the bell collar and the ArkoSharks before they became items; read once (see [Clientmetics cosmetics](#clientmetics-cosmetics)). |
+| `LIMITS_FILE` | `limits.json` next to `server.mjs` | The players' rate limits, set on the admin page (see [User agents and rate limits](#user-agents-and-rate-limits)). |
 | `DISCORD_WEBHOOK_URL` | (unset) | Posts each new cape and cosmetic to a Discord channel (see [Discord announcements](#discord-announcements)). |
 | `DISCORD_SKIN` | `ootruffle` | The Minecraft account whose skin the posts show the cosmetic on. |
 | `DISCORD_DELAY_SECONDS` | `60` | How long a new cosmetic must be on before it's posted. |
@@ -108,7 +109,10 @@ own colours.
 
 Set `ADMIN_PASSWORD` where the server runs and open `https://clientmetics.fluffykiwi.net/admin`.
 The browser asks for a username and password: any username, and that password. The browser
-remembers it until you close it. Besides the Clientmetics cosmetics above, the page manages capes.
+remembers it until you close it. The page has three tabs: **Stats** (counts, user agents and rate
+limits), **Cosmetics** (everything uploaded, to edit) and **Upload** (add a new one). Cosmetics and
+Upload each switch between capes and other cosmetics. Besides the Clientmetics cosmetics above, the
+page manages capes.
 From there you can:
 
 - upload a cape (drag in a PNG) with a preview of its front and each frame, and **Preview on a player**:
@@ -129,6 +133,23 @@ data comes from `/admin/capes`. Leave `/v1/*` and `/health` outside it: the mod 
 `upload-cape.mjs` can't sign in to Access in a browser, so give it a service token (Zero Trust >
 Access > Service credentials), add a **Service Auth** policy for that token to the application,
 and set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` when running the script.
+
+### User agents and rate limits
+
+**User agents** on the admin page's **Stats** tab lists every user agent that has sent the server a request since it
+started, with its requests, how many were rate limited, when it was last seen, and the players last
+seen on it (green dot: online now). The mod reports itself as `Clientmetics/<version> (Minecraft
+1.8.9; Ornithe)`; versions up to 1.2.13 all say 1.1.1. Anything else is marked **Not the mod**. A
+user agent is only what the program says it is, so don't take it as proof. Requests to `/admin` and
+`/health` aren't counted, but your browser still shows up, since the admin page loads cosmetics'
+pictures from `/v1`. The list is kept in memory: at most 200, for a week after they're last seen.
+
+**Player rate limit** is how many syncs a minute each player may do: 30 unless you change it, and
+off with the switch. A player can also have their own limit, higher or lower, which counts even
+while the switch is off. Changes apply straight away and are saved in `limits.json` (read when the
+server starts). The mod syncs up to 12 times a minute; when it's refused it waits 10 seconds, then
+longer each time (up to 5 minutes). Logins and downloads don't say which player they're for, so
+those are limited per IP and can't be changed here.
 
 ### From the command line
 
@@ -165,7 +186,7 @@ seconds of a change. A cape with no entry in `capes` is enabled and has nobody a
 
 ## Other cosmetics
 
-Besides capes, the admin page's **Upload a cosmetic** section takes five other kinds. Players pick
+Besides capes, the admin page's **Upload** tab (under **Other cosmetics**) takes five other kinds. Players pick
 them in the wardrobe's **Clientmetics** tab, one per **slot** (hat, face, neck, back, wings, body,
 legs, feet, left and right shoulder / pet), and every Clientmetics user sees them on them. Access works as for capes:
 **Enabled**, **Anyone can use it** and **allowed players**.
@@ -262,7 +283,7 @@ name, and the `port` for the health check. SSH should log in with a key, not a p
 - Only files that changed since the last deploy are sent (`--all` sends everything). Files
   deleted here are deleted there, but only ones a deploy put there.
 - The server's data is never touched: `colours.json`, `extras.json`, `grants.json`, `capes.json`,
-  `capes/`, `items.json`, `items/` and `announced.json`.
+  `capes/`, `items.json`, `items/`, `announced.json` and `limits.json`.
 - pm2 keeps the environment it already has (`ADMIN_PASSWORD` and so on). If there's no process
   by that name yet, it's started without any; set them and `pm2 save` on the server.
 - If the server doesn't answer `/health` within 15 seconds, the replaced files are put back
@@ -301,6 +322,8 @@ The mod uses `https://clientmetics.fluffykiwi.net` (`RecolourApi.DEFAULT_URL`); 
 | `GET /admin/items` (Basic or Bearer) | | `{ items: [{ id, type, name, slot, attach, offset, rotation, scale, enabled, anyone, allowed, wearers, files, missing }], types, slots, players }` |
 | `POST /admin/items` (Basic or Bearer) | `{ id, type?, files?: { kind: base64 \| null }, name?, slot?, attach?, offset?, rotation?, scale?, enabled?, anyone?, allowed? }` (type and its required files needed to make a new one; null takes the animation off) | same as `GET /admin/items` |
 | `POST /admin/items/delete` (Basic or Bearer) | `{ id }` | same as `GET /admin/items` |
+| `GET /admin/clients` (Basic or Bearer) | | `{ since, agents: [{ agent, mod, first, last, requests, limited, players }], limits: { enabled, perMinute, players: [{ uuid, name, perMinute }] }, limitedPlayers: [{ uuid, name, limited }] }` |
+| `POST /admin/limits` (Basic or Bearer) | `{ enabled?, perMinute?, players?: [{ uuid, name?, perMinute }] }` (`players` replaces the list) | same as `GET /admin/clients` |
 | `POST /admin/resolve` (Basic or Bearer) | `{ player: name \| uuid }` | `{ uuid, name }`, from Mojang |
 | `POST /admin/skin` (Basic or Bearer) | `{ player: name \| uuid }` | `{ name, slim, png: base64 \| null }`, their skin from Mojang (null: the default), kept 10 minutes |
 | `GET /admin/render?kind=cape\|item&id=<id>` (Basic or Bearer) | | the picture a Discord post of it has: a PNG, or a GIF for an animated cape |
@@ -331,4 +354,5 @@ a cosmetic the player is wearing.
 
 A sync refreshes your presence for 90 seconds. The mod syncs at most every 5 seconds (when new
 players come into range) and at least every 30 while you're on a server, and leaves when you
-disconnect. Logins are limited to 10 a minute per IP and syncs to 30 a minute per player.
+disconnect. Logins are limited to 10 a minute per IP and syncs to 30 a minute per player, unless
+[changed on the admin page](#user-agents-and-rate-limits).

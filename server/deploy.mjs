@@ -13,7 +13,7 @@
 //   port  the server's PORT, for the health check (default 8788)
 //
 // The server's own data is never uploaded, overwritten or deleted: colours.json, extras.json, grants.json,
-// capes.json, capes/, items.json and items/ (what the admin page uploads), plus anything else in
+// capes.json, capes/, items.json and items/ (what the admin page uploads), limits.json, plus anything else in
 // KEEP below. Files deleted here are deleted there too, but only ones an earlier deploy put there
 // (it keeps a list in .deploy-manifest.json on the server). The server's environment (ADMIN_PASSWORD and so on)
 // stays whatever pm2 already has.
@@ -33,7 +33,7 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const MANIFEST = ".deploy-manifest.json";
 // Never uploaded: the server's data, this script's own files, and clutter.
 const KEEP = [
-  /^colours\.json$/, /^grants\.json$/, /^extras\.json$/, /^capes\.json$/, /^capes\//, /^items\.json$/, /^items\//, /^history\.json$/, /^announced\.json$/,
+  /^colours\.json$/, /^grants\.json$/, /^extras\.json$/, /^capes\.json$/, /^capes\//, /^items\.json$/, /^items\//, /^history\.json$/, /^announced\.json$/, /^limits\.json$/,
   /^deploy\.mjs$/, /^deploy\.config(\.example)?\.json$/, /^\.deploy-manifest\.json$/, /^\.deploy-backup\//,
   /\.tmp$/, /\.log$/, /(^|\/)node_modules\//, /(^|\/)\.git\//, /(^|\/)\.DS_Store$/, /(^|\/)Thumbs\.db$/,
 ];

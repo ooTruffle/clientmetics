@@ -29,6 +29,16 @@
   .tile { padding: 12px 14px; }
   .tile .value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
   section { padding: 14px; margin-bottom: 20px; }
+  a { color: var(--accent); }
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; background: var(--bg); }
+  .tabs a { padding: 10px 16px; color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
+  .kinds { display: flex; gap: 6px; margin-bottom: 14px; }
+  .kinds a { padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); color: var(--muted); text-decoration: none; }
+  .kinds a:hover { color: var(--text); }
+  .kinds a[aria-current] { color: var(--text); border-color: var(--accent); }
+  .tabs a:focus-visible, .kinds a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .bar h2 { margin-right: auto; }
   input[type=text], input[type=password], input[type=number], input[type=search] {
@@ -112,6 +122,14 @@
   .files { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; font-size: 12.5px; }
   .files .missing { color: var(--warn); }
   .warn { color: var(--warn); }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 10px 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  th { border-top: 0; color: var(--muted); font-size: 12.5px; font-weight: 400; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.agent { font-family: ui-monospace, monospace; font-size: 12.5px; overflow-wrap: anywhere; min-width: 220px; }
+  td .chips { margin: 0; }
+  .chip input[type=number] { width: 76px; padding: 1px 6px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -128,6 +146,13 @@
       </div>
     </header>
 
+    <nav class="tabs" aria-label="Admin sections">
+      <a href="#stats">Stats</a>
+      <a href="#cosmetics">Cosmetics</a>
+      <a href="#upload">Upload</a>
+    </nav>
+
+    <div class="panel" id="tab-stats" hidden>
     <div class="tiles">
       <div class="tile"><div class="muted">Capes</div><div class="value" id="statCapes">0</div></div>
       <div class="tile"><div class="muted">Players wearing one</div><div class="value" id="statWearing">0</div></div>
@@ -136,6 +161,72 @@
     </div>
 
     <section>
+      <div class="bar"><h2>User agents</h2><span class="note" id="agentsSince"></span></div>
+      <div class="scroll"><table id="agentTable">
+        <thead><tr><th>User agent</th><th>Players last seen on it</th><th class="num">Requests</th><th class="num">Rate limited</th><th class="num">Last seen</th></tr></thead>
+        <tbody id="agents"></tbody>
+      </table></div>
+      <p class="muted" id="agentsEmpty" hidden>No requests yet.</p>
+      <p class="note">The mod reports itself as Clientmetics/&lt;version&gt;; versions up to 1.2.13 all say 1.1.1.
+        Any program can claim any user agent. Requests to this admin page's own address aren't counted.</p>
+    </section>
+
+    <section>
+      <div class="bar"><h2>Player rate limit</h2></div>
+      <div class="toggles">
+        <label class="switch"><input type="checkbox" id="limitOn"> Limit every player</label>
+        <label>to <input type="number" id="limitPerMinute" min="1" max="6000"> syncs a minute</label>
+      </div>
+      <p class="note">The mod syncs up to 12 times a minute, so a lower limit makes cosmetics slow to update for that player.
+        Logins and downloads aren't tied to a player and stay limited by address.</p>
+      <div class="block">
+        <div class="label">Players with their own limit (used even when the switch above is off)</div>
+        <div class="chips" id="limitPlayers"></div>
+        <div class="add">
+          <input type="text" id="limitPlayer" maxlength="36" placeholder="Minecraft name or UUID" aria-label="Minecraft name or UUID to limit">
+          <input type="number" id="limitPlayerPerMinute" min="1" max="6000" value="12" style="flex: none; width: 76px" aria-label="Their syncs a minute">
+          <button id="limitAdd">Limit</button>
+        </div>
+      </div>
+      <div class="block">
+        <div class="label">Players who hit their limit since the server started</div>
+        <div class="chips" id="limitedPlayers"></div>
+      </div>
+    </section>
+    </div>
+
+    <div class="panel" id="tab-cosmetics" hidden>
+    <nav class="kinds" aria-label="Kind of cosmetic">
+      <a href="#cosmetics/capes">Capes</a>
+      <a href="#cosmetics/other">Other cosmetics</a>
+    </nav>
+
+    <section data-kind="capes">
+      <div class="bar">
+        <h2>Capes</h2>
+        <input type="search" id="filter" placeholder="Filter by name, id or player">
+      </div>
+      <div class="capes" id="capes"></div>
+      <p class="muted" id="empty" hidden>No capes yet. <a href="#upload/capes">Upload one</a>.</p>
+    </section>
+
+    <section data-kind="other">
+      <div class="bar">
+        <h2>Other cosmetics</h2>
+        <input type="search" id="itemFilter" placeholder="Filter by name, id or player">
+      </div>
+      <div class="capes" id="items"></div>
+      <p class="muted" id="itemsEmpty" hidden>No other cosmetics yet. <a href="#upload/other">Upload one</a>.</p>
+    </section>
+    </div>
+
+    <div class="panel" id="tab-upload" hidden>
+    <nav class="kinds" aria-label="Kind of cosmetic">
+      <a href="#upload/capes">Capes</a>
+      <a href="#upload/other">Other cosmetics</a>
+    </nav>
+
+    <section data-kind="capes">
       <div class="bar"><h2>Upload a cape</h2></div>
       <div class="upload">
         <div class="preview">
@@ -165,16 +256,7 @@
       </div>
     </section>
 
-    <section>
-      <div class="bar">
-        <h2>Capes</h2>
-        <input type="search" id="filter" placeholder="Filter by name, id or player">
-      </div>
-      <div class="capes" id="capes"></div>
-      <p class="muted" id="empty" hidden>No capes yet. Upload one above.</p>
-    </section>
-
-    <section>
+    <section data-kind="other">
       <div class="bar"><h2>Upload a cosmetic</h2></div>
       <div class="upload">
         <div class="preview"><img class="item-img" id="itemNewImg" alt="" hidden></div>
@@ -213,15 +295,7 @@
         </div>
       </div>
     </section>
-
-    <section>
-      <div class="bar">
-        <h2>Cosmetics</h2>
-        <input type="search" id="itemFilter" placeholder="Filter by name, id or player">
-      </div>
-      <div class="capes" id="items"></div>
-      <p class="muted" id="itemsEmpty" hidden>No cosmetics yet. Upload one above.</p>
-    </section>
+    </div>
   </div>
 </main>
 <div id="toast"></div>
@@ -272,6 +346,29 @@ async function api(method, path, body) {
   return json;
 }
 
+// ---- tabs ----
+
+// The address says which tab is open (#stats, #cosmetics/capes, #upload/other ...), so reloading
+// and the back button keep it. Capes or other cosmetics stays picked when switching tabs.
+const TABS = ["stats", "cosmetics", "upload"];
+const KINDS = ["capes", "other"];
+let shownKind = KINDS[0];
+function showTab() {
+  const [hashTab, hashKind] = location.hash.slice(1).split("/");
+  const tab = TABS.includes(hashTab) ? hashTab : TABS[0];
+  if (KINDS.includes(hashKind)) shownKind = hashKind;
+  for (const id of TABS) $(`tab-${id}`).hidden = id !== tab;
+  for (const section of document.querySelectorAll("[data-kind]")) section.hidden = section.dataset.kind !== shownKind;
+  for (const link of document.querySelectorAll(".tabs a, .kinds a")) {
+    const [linkTab, linkKind] = link.hash.slice(1).split("/");
+    if (linkTab === tab && (!linkKind || linkKind === shownKind)) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", showTab);
+showTab();
+
 $("refresh").addEventListener("click", () => load().then(() => toast("Refreshed")).catch((e) => toast(e.message, true)));
 $("filter").addEventListener("input", render);
 
@@ -300,9 +397,10 @@ $("discordAll").addEventListener("click", () => {
 });
 
 async function load() {
-  const [capes, itemList] = await Promise.all([api("GET", "/admin/capes"), api("GET", "/admin/items")]);
+  const [capes, itemList, clients] = await Promise.all([api("GET", "/admin/capes"), api("GET", "/admin/items"), api("GET", "/admin/clients")]);
   apply(capes);
   applyItems(itemList);
+  applyClients(clients);
 }
 
 function apply(data) {
@@ -637,7 +735,7 @@ $("upload").addEventListener("click", async () => {
     if (!exists) Object.assign(body, { name: $("newName").value.trim() || id, anyone: $("newAnyone").checked });
     if (!exists && $("newVariantOf").value) body.variantOf = $("newVariantOf").value;
     apply(await api("POST", "/admin/capes", body));
-    toast(`Uploaded ${id}`);
+    toast(`Uploaded ${id}: it's in the Cosmetics tab`);
     newPng = null;
     clearInterval(redrawNew.timer);
     for (const field of ["newId", "newName"]) $(field).value = "";
@@ -1157,7 +1255,7 @@ $("itemUpload").addEventListener("click", async () => {
       });
     }
     applyItems(await api("POST", "/admin/items", body));
-    toast(`Uploaded ${id}`);
+    toast(`Uploaded ${id}: it's in the Cosmetics tab`);
     itemNew = {};
     for (const field of ["itemId", "itemName"]) $(field).value = "";
     $("itemAnyone").checked = false;
@@ -1282,6 +1380,93 @@ function itemCard(item) {
         el("div", { class: "label" }, "Wearing it"),
         el("div", { class: "chips" }, wearers))));
 }
+
+// ---- user agents and rate limits ----
+
+let clientState = { agents: [], limits: { enabled: true, perMinute: 30, players: [] }, limitedPlayers: [] };
+const MAX_AGENT_PLAYERS = 30; // shown per user agent; the rest are counted
+
+function ago(time) {
+  const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  return `${Math.floor(seconds / 86400)} d ago`;
+}
+
+function applyClients(data) {
+  clientState = data;
+  $("agentsSince").textContent = `Since the server started, ${new Date(data.since).toLocaleString()}`;
+  $("agentsEmpty").hidden = data.agents.length > 0;
+  $("agentTable").hidden = !data.agents.length;
+  $("agents").replaceChildren(...data.agents.map((a) => {
+    const online = [...a.players].sort((x, y) => y.online - x.online);
+    const chips = online.slice(0, MAX_AGENT_PLAYERS).map((p) =>
+      el("span", { class: "chip plain", title: p.uuid }, el("span", { class: `dot${p.online ? " on" : ""}` }), who(p)));
+    if (online.length > chips.length) chips.push(el("span", { class: "note" }, `and ${online.length - chips.length} more`));
+    return el("tr", {},
+      el("td", { class: "agent" }, a.agent || "(none sent)", a.mod ? null : el("div", { class: "warn" }, "Not the mod")),
+      el("td", {}, el("div", { class: "chips" }, chips.length ? chips : el("span", { class: "muted" }, "None"))),
+      el("td", { class: "num" }, a.requests.toLocaleString()),
+      el("td", { class: "num" }, a.limited.toLocaleString()),
+      el("td", { class: "num", title: new Date(a.last).toLocaleString() }, ago(a.last)));
+  }));
+
+  const { limits, limitedPlayers } = data;
+  $("limitOn").checked = limits.enabled;
+  $("limitPerMinute").value = limits.perMinute;
+  $("limitPerMinute").disabled = !limits.enabled;
+  $("limitPlayers").replaceChildren(...(limits.players.length ? limits.players.map((player) => {
+    const input = el("input", { type: "number", min: 1, max: 6000, value: player.perMinute, "aria-label": `Syncs a minute for ${who(player)}` });
+    input.addEventListener("change", () => saveLimits({
+      players: clientState.limits.players.map((p) => (p.uuid === player.uuid ? { ...p, perMinute: perMinute(input) } : p)),
+    }, `${who(player)}: ${perMinute(input)} a minute`));
+    return el("span", { class: "chip", title: player.uuid }, who(player), input, "a minute",
+      el("button", {
+        title: `Remove ${who(player)}'s limit`, "aria-label": `Remove ${who(player)}'s limit`,
+        onclick: () => saveLimits({ players: clientState.limits.players.filter((p) => p.uuid !== player.uuid) }, `Removed ${who(player)}'s limit`),
+      }, "×"));
+  }) : [el("span", { class: "muted" }, "Nobody")]));
+  $("limitedPlayers").replaceChildren(...(limitedPlayers.length
+    ? limitedPlayers.map((p) => el("span", { class: "chip plain", title: p.uuid }, `${who(p)}: ${p.limited.toLocaleString()} refused`))
+    : [el("span", { class: "muted" }, "Nobody")]));
+}
+
+function perMinute(input) {
+  return Math.max(1, Math.min(6000, Math.round(Number(input.value)) || 1));
+}
+
+async function saveLimits(changes, message) {
+  try {
+    applyClients(await api("POST", "/admin/limits", changes));
+    toast(message);
+  } catch (err) {
+    toast(err.message, true);
+    applyClients(clientState);
+  }
+}
+
+$("limitOn").addEventListener("change", () => saveLimits({ enabled: $("limitOn").checked }, $("limitOn").checked ? "Limit on" : "Limit off"));
+$("limitPerMinute").addEventListener("change", () => saveLimits({ perMinute: perMinute($("limitPerMinute")) }, "Saved"));
+async function addLimit() {
+  const query = $("limitPlayer").value.trim();
+  if (!query || $("limitAdd").disabled) return;
+  $("limitAdd").disabled = true;
+  try {
+    const player = await api("POST", "/admin/resolve", { player: query });
+    const limit = perMinute($("limitPlayerPerMinute"));
+    await saveLimits({
+      players: [...clientState.limits.players.filter((p) => p.uuid !== player.uuid), { ...player, perMinute: limit }],
+    }, `${who(player)}: ${limit} a minute`);
+    $("limitPlayer").value = "";
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    $("limitAdd").disabled = false;
+  }
+}
+$("limitAdd").addEventListener("click", addLimit);
+$("limitPlayer").addEventListener("keydown", (e) => e.key === "Enter" && addLimit());
 
 load().catch((e) => toast(e.message, true));
 </script>

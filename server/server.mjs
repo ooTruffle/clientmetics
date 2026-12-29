@@ -31,7 +31,8 @@
 //   GET  /v1/assets/<name>   -> one of them (public; the mod caches them by hash)
 //   GET  /admin             -> the admin page (admin.html), behind the browser's password prompt
 //   GET  /admin/capes, POST /admin/capes, /admin/capes/delete, POST /admin/resolve, /admin/skin,
-//        GET|POST /admin/items, POST /admin/items/delete, GET /admin/render, POST /admin/announce
+//        GET|POST /admin/items, POST /admin/items/delete, GET /admin/render, POST /admin/announce,
+//        GET /admin/clients, POST /admin/limits
 //        (HTTP Basic auth with password = ADMIN_PASSWORD, or Authorization: Bearer <ADMIN_PASSWORD>
 //        for upload-cape.mjs) - what the page uses
 //
@@ -59,7 +60,8 @@
 // players whose collars don't jingle. Both are read again within 30 s of a change.
 //
 // Written to disk: each player's chosen colours, in COLOURS_FILE, and cape settings and picks in
-// CAPES_FILE (with the names the admin typed for allowed players). No IPs.
+// CAPES_FILE (with the names the admin typed for allowed players), and the players' rate limits in
+// LIMITS_FILE. No IPs. The user agents the admin page lists are kept in memory.
 // What players wear is kept in memory; the mod sends it again after logging in.
 
 import { createServer } from "node:http";
@@ -125,6 +127,11 @@ const DISCORD_SKIN = (process.env.DISCORD_SKIN ?? "ootruffle").trim();
 const DISCORD_DELAY_MS = Math.max(0, Number(process.env.DISCORD_DELAY_SECONDS ?? 60) || 0) * 1000;
 const ANNOUNCED_FILE = process.env.ANNOUNCED_FILE ?? fileURLToPath(new URL("./announced.json", import.meta.url));
 
+// How many syncs a minute a player may do, set on the admin page.
+const LIMITS_FILE = process.env.LIMITS_FILE ?? fileURLToPath(new URL("./limits.json", import.meta.url));
+const DEFAULT_PER_MINUTE = 30; // the mod does 12 at most
+const MAX_PER_MINUTE = 6000;
+
 const TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const PRESENCE_TTL_MS = 90 * 1000; // clients sync every 30 s
 const SERVER_ID_TTL_MS = 5 * 60 * 1000;
@@ -184,6 +191,17 @@ let assets = new Map();
 const usedServerIds = new Map();
 // rate limit buckets: key -> { count, resetAt }
 const buckets = new Map();
+// { enabled, perMinute, players: Map uuid -> { name, perMinute } }: the limit for everyone (if
+// enabled) and the players who have their own instead; kept in LIMITS_FILE
+let limits = loadLimits();
+// user agent -> { first, last, requests, limited }: who sent requests since the server started
+const agents = new Map();
+// uuid -> { agent, last, limited }: the user agent each player last used, and how often they were limited
+const players = new Map();
+const MAX_AGENTS = 200;
+const MAX_AGENT_LENGTH = 200;
+const SEEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // forget agents and players not seen for a week
+const STARTED = Date.now();
 
 function loadColours() {
   try {
@@ -919,6 +937,69 @@ function limited(key, max, windowMs) {
   return ++bucket.count > max;
 }
 
+function cleanPerMinute(value, base) {
+  const n = Math.round(Number(value));
+  return typeof value === "number" && Number.isFinite(n) ? Math.max(1, Math.min(MAX_PER_MINUTE, n)) : base;
+}
+
+// Rate limits from LIMITS_FILE or the admin page; what's missing or malformed stays as in base.
+function cleanLimits(raw, base = { enabled: true, perMinute: DEFAULT_PER_MINUTE, players: new Map() }) {
+  const out = { ...base };
+  if (typeof raw?.enabled === "boolean") out.enabled = raw.enabled;
+  out.perMinute = cleanPerMinute(raw?.perMinute, base.perMinute);
+  if (Array.isArray(raw?.players)) {
+    out.players = new Map();
+    for (const entry of raw.players.slice(0, 10_000)) {
+      const uuid = typeof entry?.uuid === "string" ? entry.uuid.toLowerCase() : "";
+      if (!UUID_RE.test(uuid)) continue;
+      const name = typeof entry.name === "string" && /^\w{1,16}$/.test(entry.name) ? entry.name : null;
+      out.players.set(uuid, { name, perMinute: cleanPerMinute(entry.perMinute, DEFAULT_PER_MINUTE) });
+    }
+  }
+  return out;
+}
+
+function loadLimits() {
+  try {
+    return cleanLimits(JSON.parse(readFileSync(LIMITS_FILE, "utf8")));
+  } catch (e) {
+    if (e.code !== "ENOENT") console.error(`Couldn't read ${LIMITS_FILE} (using the default limit):`, e.message);
+    return cleanLimits(null);
+  }
+}
+
+const listLimits = ({ enabled, perMinute, players }, nameFor = (uuid, name) => name) => ({
+  enabled, perMinute, players: [...players].map(([uuid, p]) => ({ uuid, name: nameFor(uuid, p.name), perMinute: p.perMinute })),
+});
+
+// The most syncs a minute this player may do: their own limit, or everyone's if that's on.
+function perMinuteFor(uuid) {
+  return limits.players.get(uuid)?.perMinute ?? (limits.enabled ? limits.perMinute : Infinity);
+}
+
+// Counts a request under its user agent, and once answered whether it was rate limited.
+function countAgent(req, res) {
+  const agent = (req.headers["user-agent"] ?? "").trim().slice(0, MAX_AGENT_LENGTH);
+  const now = Date.now();
+  let entry = agents.get(agent);
+  if (!entry) {
+    if (agents.size >= MAX_AGENTS) {
+      // Anyone can send made-up ones, so those no player uses go first, longest unseen first.
+      const used = new Set([...players.values()].map((p) => p.agent));
+      const [oldest] = [...agents].sort(([a, x], [b, y]) => used.has(a) - used.has(b) || x.last - y.last)[0];
+      agents.delete(oldest);
+    }
+    entry = { first: now, last: now, requests: 0, limited: 0 };
+    agents.set(agent, entry);
+  }
+  entry.last = now;
+  entry.requests++;
+  res.on("finish", () => {
+    if (res.statusCode === 429) entry.limited++;
+  });
+  return agent;
+}
+
 function dashed(id) {
   return `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`.toLowerCase();
 }
@@ -945,7 +1026,10 @@ async function login(body, ip) {
 }
 
 function sync(session, body) {
-  if (limited(`sync:${session.uuid}`, 30, 60_000)) return [429, { error: "slow down" }];
+  if (limited(`sync:${session.uuid}`, perMinuteFor(session.uuid), 60_000)) {
+    players.get(session.uuid).limited++;
+    return [429, { error: "slow down" }];
+  }
   const now = Date.now();
   presence.set(session.uuid, now + PRESENCE_TTL_MS);
   if (body.colours !== undefined) {
@@ -1254,6 +1338,35 @@ function adminDeleteItem(body) {
   return adminItems();
 }
 
+// The user agents seen since the server started, with the players last seen on each, and the limits.
+function adminClients() {
+  const now = Date.now();
+  const byAgent = new Map();
+  for (const [uuid, p] of players) {
+    if (!byAgent.has(p.agent)) byAgent.set(p.agent, []);
+    byAgent.get(p.agent).push({ uuid, name: nameOf(uuid), online: (presence.get(uuid) ?? 0) > now });
+  }
+  return [200, {
+    since: STARTED,
+    agents: [...agents].sort(([, a], [, b]) => b.last - a.last).map(([agent, a]) => ({
+      agent, mod: /^Clientmetics\//.test(agent), ...a, players: byAgent.get(agent) ?? [],
+    })),
+    limits: listLimits(limits, nameOf),
+    limitedPlayers: [...players].filter(([, p]) => p.limited).sort(([, a], [, b]) => b.limited - a.limited)
+      .map(([uuid, p]) => ({ uuid, name: nameOf(uuid), limited: p.limited })),
+  }];
+}
+
+// Changes the limits: { enabled?, perMinute?, players?: [{ uuid, name, perMinute }] } (players replaces the list).
+function adminSaveLimits(body) {
+  const next = cleanLimits(body, limits);
+  const tmp = `${LIMITS_FILE}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(listLimits(next), null, 2)}\n`);
+  renameSync(tmp, LIMITS_FILE);
+  limits = next;
+  return adminClients();
+}
+
 // ---- player names ----
 
 function nameOf(uuid, stored = null) {
@@ -1310,6 +1423,7 @@ async function fillNames() {
     for (const uuid of settings.allowed.keys()) shown.add(uuid);
   }
   for (const uuid of wear.keys()) shown.add(uuid);
+  for (const uuid of limits.players.keys()) shown.add(uuid);
   const now = Date.now();
   const stale = [...shown].filter((uuid) => now - (names.get(uuid)?.at ?? 0) > NAME_TTL_MS).slice(0, 50);
   if (!stale.length) return;
@@ -1779,6 +1893,7 @@ async function admin(req, res, path, ip) {
   if (path !== "/admin") await fillNames();
   if (req.method === "GET" && path === "/admin/capes") return send(res, ...adminList());
   if (req.method === "GET" && path === "/admin/items") return send(res, ...adminItems());
+  if (req.method === "GET" && path === "/admin/clients") return send(res, ...adminClients());
   if (req.method === "GET" && path === "/admin/render") return adminRender(req, res);
   if (req.method !== "POST") return send(res, 404, { error: "not found" });
   let body;
@@ -1796,6 +1911,7 @@ async function admin(req, res, path, ip) {
   if (path === "/admin/capes/delete") return changed(adminDelete(body));
   if (path === "/admin/items") return changed(adminSaveItem(body));
   if (path === "/admin/items/delete") return changed(adminDeleteItem(body));
+  if (path === "/admin/limits") return send(res, ...adminSaveLimits(body));
   if (path === "/admin/announce") return send(res, ...(await adminAnnounce(body)));
   if (path === "/admin/discord/test") return send(res, ...(await adminDiscordTest()));
   if (path === "/admin/discord/post-all") return send(res, ...adminDiscordPostAll());
@@ -1842,6 +1958,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === "GET" && path === "/health") return send(res, 200, { ok: true });
     if (path === "/admin" || path.startsWith("/admin/")) return await admin(req, res, path, ip);
+    const agent = countAgent(req, res);
     if (req.method === "GET" && path === "/v1/assets") {
       if (limited(`asset:${ip}`, 240, 60_000)) return send(res, 429, { error: "slow down" });
       return send(res, 200, { files: Object.fromEntries([...assets].map(([name, a]) => [name, a.hash])) });
@@ -1899,6 +2016,7 @@ const server = createServer(async (req, res) => {
 
     const session = authenticate(req);
     if (!session) return send(res, 401, { error: "unauthorized" });
+    players.set(session.uuid, { agent, last: Date.now(), limited: players.get(session.uuid)?.limited ?? 0 });
     if (path === "/v1/sync") return send(res, ...sync(session, body));
     if (path === "/v1/leave") {
       presence.delete(session.uuid);
@@ -1924,6 +2042,9 @@ setInterval(() => {
   }
   for (const [key, expires] of usedServerIds) if (expires <= now) usedServerIds.delete(key);
   for (const [key, bucket] of buckets) if (bucket.resetAt <= now) buckets.delete(key);
+  for (const seen of [agents, players]) {
+    for (const [key, { last }] of seen) if (last <= now - SEEN_TTL_MS) seen.delete(key);
+  }
 }, 60_000).unref();
 
 loadCapes(true);
