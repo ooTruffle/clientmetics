@@ -9,7 +9,7 @@ public final class CapeOrder {
         throw new AssertionError();
     }
 
-    /** Bumps the order's revision, which makes PolyPlus's cape UI rebuild. */
+    /** Bumps the order's revision, which makes PolyPlus's cape UI rebuild. Gone in PolyPlus 2.8. */
     public void changed() {
         throw new AssertionError();
     }

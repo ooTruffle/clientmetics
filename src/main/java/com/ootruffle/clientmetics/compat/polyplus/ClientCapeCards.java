@@ -15,11 +15,14 @@ import org.polyfrost.polyplus.client.cosmetics.capes.CapeOrder;
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeProvider;
 
 /**
- * One card per enabled Clientmetics client on PolyPlus 2.6's Capes page, in place of the single
+ * One card per enabled Clientmetics client on PolyPlus 2.6 and 2.7's Capes page, in place of the single
  * card PolyPlus gives each cape provider (see {@code PolyPlusCapesPageMixin}). Each is a
  * {@code SourceCape} card, the kind PolyPlus uses for your Cosmetica capes: the client's name and a
  * 3D preview of you in that cape, marked equipped for the one Clientmetics shows. Equip picks
  * which client's cape shows on you (see {@link #equip} and {@code PolyPlusWardrobeActionsMixin}).
+ * <p>
+ * PolyPlus 2.8 removed {@code SourceCape} cards, so there it stays PolyPlus's single card, which
+ * shows and hides Clientmetics capes and opens our wardrobe.
  * <p>
  * PolyPlus's entry types are made reflectively (their constructors take 1.8.9's Identifier).
  */
@@ -56,6 +59,8 @@ public final class ClientCapeCards {
             ownedName = lookup.findVirtual(owned, "getName", MethodType.methodType(String.class));
             ownedEquipped = lookup.findVirtual(owned, "getEquipped", MethodType.methodType(boolean.class));
             ready = true;
+        } catch (ClassNotFoundException e) {
+            Clientmetics.LOGGER.info("This PolyPlus has no per-client cape cards; its Capes page shows one Clientmetics card");
         } catch (ReflectiveOperationException | RuntimeException e) {
             Clientmetics.LOGGER.warn("PolyPlus's Capes page changed; it'll show one Clientmetics card", e);
         }

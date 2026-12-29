@@ -16,8 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Adds a {@code CLIENTMETICS} constant to PolyPlus 2.6's {@code CapeProvider} enum, last, so it's
  * in {@code values()} and {@code entries} before anything else reads them. PolyPlus sizes its
- * per-provider tables and {@code when} mappings from those, and every {@code when} on providers has
- * a generic fallback, so the new entry is treated like OptiFine or MinecraftCapes.
+ * per-provider tables and {@code when} mappings from those. A {@code when} on providers without an
+ * {@code else} throws for the new entry, so each of those needs its own hook: as of PolyPlus 2.8
+ * that's only {@code whoSees} (see {@link PolyPlusCapesPageMixin}).
  */
 @Mixin(targets = "org.polyfrost.polyplus.client.cosmetics.capes.CapeProvider", remap = false)
 public abstract class PolyPlusCapeProviderMixin {

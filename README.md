@@ -16,7 +16,7 @@ this mod is almost entirely sloped, pr's are accepted to clean up the code
   - cloaks replace the vanilla cape texture;
   - OBJ hats and bodywear attach to the head or body bone, using the `player` transforms from `hats.json` / `bodywear.json`;
   - GeckoLib items (pets, wings, suits, shoes, GeckoLib hats) render with GeckoLib's conventions and a built-in Molang interpreter that also loads Lunar's `functions.molang`.
-- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.12`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
+- **Honest client identity:** the handshake names this mod (User-Agent `Clientmetics/1.2.13`, listed as a Fabric mod). It sends the real OS/CPU and no Lunar launcher or client version, hardware ID or canary token. If Lunar refuses that, the mod shows nothing.
 
 ## Signing in
 
@@ -372,7 +372,7 @@ Without OneConfig, edit `config/clientmetics/config.json` (read at startup):
 | `hideOthers` | `false` | Hide other players' cosmetics and capes from other clients; yours and everyone's Clientmetics cosmetics still show (also `/clientmetics hideothers [on\|off]`) |
 | `showCloaks`, `showHats`, `showBodywear`, `showGeckolib` | `true` | Per type |
 | `overPolyPlusCapes` | `false` | With PolyPlus 2.6+, show Clientmetics cloaks over PolyPlus capes (and anything else PolyPlus ranks above Clientmetics) |
-| `preferredCapeClient` | `""` | Which client's cape shows on you when several have one, set with Equip on PolyPlus's Capes page. Empty: the usual order |
+| `preferredCapeClient` | `""` | Which client's cape shows on you when several have one, set with Equip on PolyPlus's Capes page (PolyPlus 2.6 and 2.7; 2.8 removed those cards, so set it here). Empty: the usual order |
 | `animate` | `true` | GeckoLib animations |
 | `maxPlayers` | `200` | Nearest players subscribed |
 | `debug` | `false` | Log pushes and asset loads |

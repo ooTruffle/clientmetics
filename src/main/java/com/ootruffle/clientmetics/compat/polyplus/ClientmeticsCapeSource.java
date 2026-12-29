@@ -25,7 +25,7 @@ import org.polyfrost.polyplus.client.cosmetics.capes.CapeTier;
  */
 public final class ClientmeticsCapeSource implements CapeSource {
 
-    /** {@code CapeLook.Texture(Identifier id, boolean raw)}. */
+    /** {@code CapeLook.Texture(Identifier id, boolean raw)}, plus {@code boolean elytra} since PolyPlus 2.8. */
     private static final MethodHandle TEXTURE = textureConstructor();
 
     @Override
@@ -89,8 +89,16 @@ public final class ClientmeticsCapeSource implements CapeSource {
     }
 
     private static MethodHandle textureConstructor() {
+        final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
         try {
-            return MethodHandles.publicLookup().findConstructor(CapeLook.Texture.class,
+            // PolyPlus's own default for elytra is true.
+            return MethodHandles.insertArguments(lookup.findConstructor(CapeLook.Texture.class, MethodType.methodType(
+                    void.class, ResourceLocation.class, boolean.class, boolean.class)), 2, true);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // Before 2.8; try the old one.
+        }
+        try {
+            return lookup.findConstructor(CapeLook.Texture.class,
                     MethodType.methodType(void.class, ResourceLocation.class, boolean.class));
         } catch (ReflectiveOperationException | RuntimeException e) {
             Clientmetics.LOGGER.warn("PolyPlus's cape texture type changed; its wardrobe won't preview Clientmetics cloaks", e);

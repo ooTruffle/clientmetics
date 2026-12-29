@@ -37,10 +37,15 @@ public abstract class PolyPlusCapeResolverMixin {
         }
     }
 
-    @Inject(method = "decide$org_polyfrost_polyplus", at = @At("HEAD"), cancellable = true, remap = false)
+    /**
+     * Kotlin ends internal names with the module's name, which PolyPlus 2.8 changed, so this lists
+     * the name before and since.
+     */
+    @Inject(method = {"decide$org_polyfrost_polyplus", "decide$PolyPlus_polyplus"},
+            at = @At("HEAD"), cancellable = true, remap = false)
     private void clientmetics$overPolyPlus(CapeTarget target, VanillaCapeLookup vanilla, CapeCache cache, CallbackInfo ci) {
-        if (PolyPlusCapes.overrides(target.getId())) {
-            cache.settle$org_polyfrost_polyplus(PolyPlusCapes.provider(), CapeLook.Below.INSTANCE);
+        if (PolyPlusCapes.overrides(target.getId())
+                && PolyPlusCapes.settle(cache, CapeLook.Below.INSTANCE)) {
             ci.cancel();
         }
     }
