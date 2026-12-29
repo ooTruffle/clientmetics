@@ -33,7 +33,9 @@ import java.util.function.Consumer;
  */
 public final class LunarSocket {
 
-    public static final String MOD_VERSION = "1.1.1";
+    /** This mod's version, from its fabric.mod.json. */
+    public static final String MOD_VERSION = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("clientmetics")
+            .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
     public static final String USER_AGENT = "Clientmetics/" + MOD_VERSION + " (Minecraft 1.8.9; Ornithe)";
 
     private static final String SOCKET_URL = "wss://websocket.lunarclientprod.com/game";
