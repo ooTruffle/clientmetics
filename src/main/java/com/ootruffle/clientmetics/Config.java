@@ -196,7 +196,7 @@ public final class Config {
     public boolean overPolyPlusCapes = false;
     /**
      * Which client's cape to show on you when several have one (Clientmetics, Badlion, Lunar, Dawn,
-     * Essential, Velo, LabyMod, Aurora, Gala), picked with Equip on PolyPlus's Capes page. Empty: the
+     * Essential, Velo, LabyMod, Aurora, Gala), picked in the settings or on PolyPlus's Capes page. Empty: the
      * usual order. Only affects your own player.
      */
     public String preferredCapeClient = "";

@@ -1,6 +1,7 @@
 package com.ootruffle.clientmetics.mixins;
 
 import com.ootruffle.clientmetics.compat.polyplus.PolyPlusCapes;
+import com.ootruffle.clientmetics.compat.polyplus.PolyPlusHook;
 import java.util.Arrays;
 import kotlin.enums.EnumEntries;
 import kotlin.enums.EnumEntriesKt;
@@ -28,6 +29,9 @@ public abstract class PolyPlusCapeProviderMixin {
 
     @Inject(method = "<clinit>", at = @At("TAIL"), remap = false)
     private static void clientmetics$addProvider(CallbackInfo ci) {
+        if (PolyPlusHook.isOff()) {
+            return;
+        }
         final CapeProvider[] values = $VALUES;
         final CapeProvider ours = PolyPlusCapeProviderAccessor.clientmetics$create(
                 "CLIENTMETICS", values.length, PolyPlusCapes.ID, PolyPlusCapes.NAME);

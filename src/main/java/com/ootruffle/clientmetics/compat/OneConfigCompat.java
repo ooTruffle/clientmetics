@@ -70,6 +70,18 @@ public final class OneConfigCompat {
         }
     }
 
+    /** Mirrors {@link com.ootruffle.clientmetics.Config#preferredCapeClient} onto the OneConfig page. Does nothing without OneConfig. */
+    public static void setPreferredCapeClient(String client) {
+        if (!active) {
+            return;
+        }
+        try {
+            ClientmeticsPage.setPreferredCapeClient(client);
+        } catch (Throwable t) {
+            Clientmetics.LOGGER.warn("Couldn't update the OneConfig settings page: {}", t.toString());
+        }
+    }
+
     /** Opens OneConfig's mod list. Returns false (doing nothing) without OneConfig. */
     public static boolean openMods() {
         if (!active) {

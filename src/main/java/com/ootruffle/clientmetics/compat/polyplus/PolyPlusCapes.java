@@ -29,13 +29,40 @@ public final class PolyPlusCapes {
 
     private PolyPlusCapes() {}
 
-    /** Our {@code CapeProvider} constant, or null before PolyPlus loads its enum. */
+    /** Our {@code CapeProvider} constant, or null before PolyPlus loads its enum (or if the hook is off). */
     public static CapeProvider provider() {
         return provider;
     }
 
     public static void setProvider(CapeProvider value) {
         provider = value;
+        PolyPlusHook.added();
+    }
+
+    /** Makes PolyPlus rebuild its Capes page: its entries are kept until the cape order's revision changes. */
+    static void rebuildPage() throws ReflectiveOperationException {
+        // changed() did this until PolyPlus 2.8.
+        final Method set = CapeOrder.class.getDeclaredMethod("setRevision", int.class);
+        set.setAccessible(true);
+        set.invoke(CapeOrder.INSTANCE, (int) CapeOrder.class.getMethod("getRevision").invoke(CapeOrder.INSTANCE) + 1);
+    }
+
+    /**
+     * Calls PolyPlus's own one-argument provider functions for a provider of ours, the way its Capes
+     * page will. One that only knows PolyPlus's providers throws, better here than while drawing.
+     */
+    static void check(CapeProvider ours) throws Throwable {
+        for (Method method : Class.forName("org.polyfrost.polyplus.client.gui.wardrobe.WardrobeCapesKt").getDeclaredMethods()) {
+            if (method.getParameterCount() == 1 && method.getParameterTypes()[0] == CapeProvider.class
+                    && java.lang.reflect.Modifier.isStatic(method.getModifiers()) && method.getReturnType() != void.class) {
+                method.setAccessible(true);
+                try {
+                    method.invoke(null, ours);
+                } catch (java.lang.reflect.InvocationTargetException e) {
+                    throw e.getCause();
+                }
+            }
+        }
     }
 
     /**
@@ -50,6 +77,7 @@ public final class PolyPlusCapes {
             SETTLE.invoke(cache, provider, look);
             return true;
         } catch (Throwable t) {
+            PolyPlusHook.fail("Settling a cape", t);
             return false;
         }
     }
@@ -77,7 +105,7 @@ public final class PolyPlusCapes {
      * PolyPlus's cape order, and the player has a cloak. Render thread only.
      */
     public static boolean overrides(UUID player) {
-        return provider != null && player != null && Config.get().overPolyPlusCapes
+        return provider != null && !PolyPlusHook.isOff() && player != null && Config.get().overPolyPlusCapes
                 && CapeOrder.INSTANCE.isEnabled(provider) && Cloaks.capeFor(player) != null;
     }
 }

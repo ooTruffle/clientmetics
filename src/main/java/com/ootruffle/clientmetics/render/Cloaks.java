@@ -72,7 +72,7 @@ public final class Cloaks {
         if (PreviewRenderer.hidesOther(uuid)) {
             return pick == null ? null : pick.texture();
         }
-        // Your own pick of client (Equip on PolyPlus's Capes page) wins if that client has a cape for you.
+        // Your own pick of client (in the settings or on PolyPlus's Capes page) wins if that client has a cape for you.
         final Pick preferred = preferredPick(uuid, catalog);
         if (preferred != null) pick = preferred;
         if (pick == null) pick = badlionPick(uuid);
@@ -158,7 +158,8 @@ public final class Cloaks {
         };
     }
 
-    private static UUID localPlayer() {
+    /** Your own UUID, or null before the game has a session. */
+    public static UUID localPlayer() {
         final net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getMinecraft();
         return minecraft == null || minecraft.getSession() == null ? null : minecraft.getSession().getProfile().getId();
     }

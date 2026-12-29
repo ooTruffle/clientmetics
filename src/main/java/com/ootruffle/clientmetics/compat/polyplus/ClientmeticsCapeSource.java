@@ -28,9 +28,26 @@ public final class ClientmeticsCapeSource implements CapeSource {
     /** {@code CapeLook.Texture(Identifier id, boolean raw)}, plus {@code boolean elytra} since PolyPlus 2.8. */
     private static final MethodHandle TEXTURE = textureConstructor();
 
+    /** For a client's own card (see {@link ClientCapeCards}): its provider and name. Null for the main source. */
+    private final CapeProvider card;
+    private final String client;
+
+    public ClientmeticsCapeSource() {
+        this(null, null);
+    }
+
+    ClientmeticsCapeSource(CapeProvider card, String client) {
+        this.card = card;
+        this.client = client;
+    }
+
+    String client() {
+        return client;
+    }
+
     @Override
     public CapeProvider getProvider() {
-        return PolyPlusCapes.provider();
+        return card != null ? card : PolyPlusCapes.provider();
     }
 
     /** Shown and hidden from the order, but cloaks are equipped in our own wardrobe. */
@@ -67,13 +84,31 @@ public final class ClientmeticsCapeSource implements CapeSource {
         return null;
     }
 
+    /** Once the hook is off, PolyPlus leaves us out of its page and its choice of cape. */
     @Override
     public boolean available() {
-        return true;
+        return !PolyPlusHook.isOff();
     }
 
     @Override
     public CapeLook capeFor(CapeTarget target) {
+        try {
+            return look(target);
+        } catch (Throwable t) {
+            PolyPlusHook.fail("Finding a cape for PolyPlus", t);
+            return CapeLook.None.INSTANCE;
+        }
+    }
+
+    private CapeLook look(CapeTarget target) {
+        if (client != null) {
+            for (Cloaks.ClientCape cape : Cloaks.clientCapes(target.getId())) {
+                if (client.equals(cape.client())) {
+                    return texture(cape.texture());
+                }
+            }
+            return CapeLook.None.INSTANCE;
+        }
         final ResourceLocation cloak = Cloaks.capeFor(target.getId());
         if (cloak == null) {
             return CapeLook.None.INSTANCE;
@@ -81,10 +116,17 @@ public final class ClientmeticsCapeSource implements CapeSource {
         if (target.getBelow() == PolyPlusCapes.provider() || TEXTURE == null) {
             return CapeLook.Below.INSTANCE;
         }
+        return texture(cloak);
+    }
+
+    private static CapeLook texture(ResourceLocation cloak) {
+        if (TEXTURE == null) {
+            return CapeLook.None.INSTANCE;
+        }
         try {
             return (CapeLook) TEXTURE.invoke(cloak, false);
         } catch (Throwable t) {
-            return CapeLook.Below.INSTANCE;
+            return CapeLook.None.INSTANCE;
         }
     }
 

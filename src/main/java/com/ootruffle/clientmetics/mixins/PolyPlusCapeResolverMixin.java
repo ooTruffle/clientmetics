@@ -1,7 +1,7 @@
 package com.ootruffle.clientmetics.mixins;
 
 import com.ootruffle.clientmetics.compat.polyplus.PolyPlusCapes;
-import net.minecraft.client.Minecraft;
+import com.ootruffle.clientmetics.render.Cloaks;
 import org.polyfrost.polyplus.client.cosmetics.access.VanillaCapeLookup;
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeCache;
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeLook;
@@ -53,7 +53,7 @@ public abstract class PolyPlusCapeResolverMixin {
     /** What PolyPlus's Capes page says you're showing. */
     @Inject(method = "localShowing", at = @At("HEAD"), cancellable = true, remap = false)
     private void clientmetics$localOverPolyPlus(CallbackInfoReturnable<CapeProvider> cir) {
-        if (PolyPlusCapes.overrides(Minecraft.getMinecraft().getSession().getProfile().getId())) {
+        if (PolyPlusCapes.overrides(Cloaks.localPlayer())) {
             cir.setReturnValue(PolyPlusCapes.provider());
         }
     }

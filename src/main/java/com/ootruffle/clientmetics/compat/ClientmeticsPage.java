@@ -20,6 +20,8 @@ import org.polyfrost.oneconfig.utils.v1.dsl.ScreensKt;
 public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v1.Config {
 
     private static final String[] SOURCES = {"auto", "install", "download"};
+    /** {@link Config#preferredCapeClient} for each option of {@link #preferredCape}. */
+    private static final String[] CAPE_CLIENTS = {"", "Badlion", "Lunar", "Dawn", "Essential", "Velo", "Gala", "LabyMod", "Aurora"};
 
     static final ClientmeticsPage INSTANCE = new ClientmeticsPage();
 
@@ -88,6 +90,10 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
     @Switch(title = "Cloaks Over PolyPlus Capes", description = "With PolyPlus, show Clientmetics cloaks even on players with a PolyPlus cape. Off: PolyPlus's cape order decides. Does nothing while Clientmetics is turned off in that order.",
             subcategory = "Cosmetic Types")
     public boolean overPolyPlusCapes = false;
+
+    @Dropdown(title = "Your Cape", description = "Which client's cape shows on you when several have one. Usual Order is Clientmetics, then the rest as listed. If the one you pick has no cape for you, the usual order is used.",
+            options = {"Usual Order", "Badlion", "Lunar", "Dawn", "Essential", "Velo", "Gala", "LabyMod", "Aurora"}, subcategory = "Cosmetic Types")
+    public int preferredCape = 0;
 
     @Switch(title = "Hats, Masks and Glasses", subcategory = "Cosmetic Types")
     public boolean showHats = true;
@@ -205,11 +211,17 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         INSTANCE.hideOthers = hide;
     }
 
+    /** Shows a cape picked on PolyPlus's Capes page in the Your Cape setting, so a later sync keeps it. */
+    static void setPreferredCapeClient(String client) {
+        INSTANCE.preferredCape = Math.max(0, java.util.Arrays.asList(CAPE_CLIENTS).indexOf(client));
+    }
+
     /** Copies the page's values into {@link Config}, saving and reloading what changed. */
     static void sync() {
         final Config c = Config.get();
         final String source = SOURCES[Math.max(0, Math.min(SOURCES.length - 1, INSTANCE.catalogueSource))];
         final String dir = INSTANCE.lunarDirectory == null ? "" : INSTANCE.lunarDirectory.trim();
+        final String capeClient = CAPE_CLIENTS[Math.max(0, Math.min(CAPE_CLIENTS.length - 1, INSTANCE.preferredCape))];
         final boolean catalogueChanged = !source.equals(c.catalogueSource) || !dir.equals(c.lunarDirectory);
         final boolean lunarTurnedOn = INSTANCE.lunar && !c.lunar;
         final boolean dawnTurnedOn = INSTANCE.dawn && !c.dawn;
@@ -232,6 +244,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
                 || c.bellVolume != INSTANCE.bellVolume
                 || c.showCloaks != INSTANCE.showCloaks
                 || c.overPolyPlusCapes != INSTANCE.overPolyPlusCapes
+                || !capeClient.equals(c.preferredCapeClient)
                 || c.showHats != INSTANCE.showHats
                 || c.showBodywear != INSTANCE.showBodywear
                 || c.showGeckolib != INSTANCE.showGeckolib
@@ -259,6 +272,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         c.bellVolume = INSTANCE.bellVolume;
         c.showCloaks = INSTANCE.showCloaks;
         c.overPolyPlusCapes = INSTANCE.overPolyPlusCapes;
+        c.preferredCapeClient = capeClient;
         c.showHats = INSTANCE.showHats;
         c.showBodywear = INSTANCE.showBodywear;
         c.showGeckolib = INSTANCE.showGeckolib;
@@ -305,6 +319,7 @@ public final class ClientmeticsPage extends org.polyfrost.oneconfig.api.config.v
         bellVolume = c.bellVolume;
         showCloaks = c.showCloaks;
         overPolyPlusCapes = c.overPolyPlusCapes;
+        preferredCape = Math.max(0, java.util.Arrays.asList(CAPE_CLIENTS).indexOf(c.preferredCapeClient));
         showHats = c.showHats;
         showBodywear = c.showBodywear;
         showGeckolib = c.showGeckolib;

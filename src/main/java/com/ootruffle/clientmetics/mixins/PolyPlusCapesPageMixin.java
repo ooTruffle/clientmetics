@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * PolyPlus's Capes page:
  * <ul>
  * <li>{@code capeEntries}: our section gets a card per enabled Clientmetics client instead of one
- * card for all of them, before PolyPlus 2.8 (see {@link ClientCapeCards}).</li>
+ * card for all of them (see {@link ClientCapeCards}).</li>
  * <li>{@code whoSees}: the "who sees this cape" text. Since PolyPlus 2.8 it only handles PolyPlus's
  * own providers and throws for ours, which crashed the page.</li>
  * </ul>
@@ -29,7 +29,7 @@ public abstract class PolyPlusCapesPageMixin {
 
     @Inject(method = "whoSees", at = @At("HEAD"), cancellable = true, remap = false)
     private static void clientmetics$whoSeesOurs(CapeProvider provider, CallbackInfoReturnable<String> cir) {
-        if (provider != null && provider == PolyPlusCapes.provider()) {
+        if (provider != null && (provider == PolyPlusCapes.provider() || ClientCapeCards.source(provider) != null)) {
             cir.setReturnValue("Players with " + PolyPlusCapes.NAME + " see this.");
         }
     }

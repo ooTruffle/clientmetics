@@ -1,18 +1,21 @@
 package com.ootruffle.clientmetics.mixins;
 
+import com.ootruffle.clientmetics.compat.polyplus.ClientCapeCards;
+import com.ootruffle.clientmetics.compat.polyplus.ClientmeticsCapeSource;
 import com.ootruffle.clientmetics.compat.polyplus.PolyPlusCapes;
 import org.polyfrost.polyplus.client.PolyPlusCosmeticsConfig;
 import org.polyfrost.polyplus.client.cosmetics.capes.CapeProvider;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Puts Clientmetics just under PolyPlus in PolyPlus 2.6's cape order until the player has saved an
  * order that includes it. Unlisted providers would otherwise go last, under Minecraft capes.
  * PolyPlus saves every provider whenever the order or a toggle changes, so after that their choice
- * is kept as is.
+ * is kept as is. Also answers for our per-client cards (see {@link ClientCapeCards}).
  */
 @Mixin(targets = "org.polyfrost.polyplus.client.cosmetics.capes.CapeOrder", remap = false)
 public abstract class PolyPlusCapeOrderMixin {
@@ -36,6 +39,25 @@ public abstract class PolyPlusCapeOrderMixin {
         if (at > 1) {
             System.arraycopy(order, 1, order, 2, at - 1);
             order[1] = ours;
+        }
+    }
+
+    /** A client's card is on when that client's cape is the one shown. */
+    @Inject(method = "isEnabled", at = @At("HEAD"), cancellable = true, remap = false)
+    private void clientmetics$cardShown(CapeProvider provider, CallbackInfoReturnable<Boolean> cir) {
+        final ClientmeticsCapeSource card = ClientCapeCards.source(provider);
+        if (card != null) {
+            cir.setReturnValue(ClientCapeCards.isShown(card));
+        }
+    }
+
+    /** Show and Hide on a client's card. */
+    @Inject(method = "setEnabled", at = @At("HEAD"), cancellable = true, remap = false)
+    private void clientmetics$toggleCard(CapeProvider provider, boolean show, CallbackInfo ci) {
+        final ClientmeticsCapeSource card = ClientCapeCards.source(provider);
+        if (card != null) {
+            ClientCapeCards.toggle(card, show);
+            ci.cancel();
         }
     }
 

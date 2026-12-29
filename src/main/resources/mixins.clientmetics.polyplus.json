@@ -12,6 +12,9 @@
     "PolyPlusCapeResolverMixin",
     "PolyPlusCapeSourcesMixin",
     "PolyPlusCapesPageMixin",
+    "PolyPlusCrashReportMixin",
+    "PolyPlusModCapeCardMixin",
+    "PolyPlusScreenErrorMixin",
     "PolyPlusWardrobeActionsMixin"
   ]
 }
